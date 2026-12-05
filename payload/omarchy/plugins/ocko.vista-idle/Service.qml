@@ -1,25 +1,22 @@
+// ocko.vista-idle: omarchy.idle for the Windows Vista themes (see omarchy/vista/bin/
+// vista-mode). Lines 14-END are /usr/share/omarchy/shell/plugins/services/idle/Service.qml
+// (omarchy.idle 4.6.0, sha256 956a461e4b31ca3f3cd7260893608ee91fd6ba12a3cdf2bc72c47d1d1f4aaf76,
+// all 418 lines) with three hunks marked "Vista:": launchScreensaver() runs
+// ~/.config/omarchy/vista/bin/vista-screensaver when the theme is a Vista theme and
+// that file is executable, else stock omarchy-launch-screensaver; screensaverStopProcess
+// also runs `vista-screensaver stop`; and a finished lock runs it, as
+// omarchy-system-lock stops only the stock screensaver. vista-screensaver must run in
+// the foreground until dismissed (its exit is a dismissal) and accept `stop`.
+// Input dismissal is stock's userReturned(). IdleModel.js is a 4.6.0 verbatim copy.
+// Re-diff against a newer Omarchy: diff <(sed -n '14,$p' Service.qml) <stock>
+// (only the "Vista:" hunks differ).
+
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import "IdleModel.js" as IdleModel
 import qs.Commons
-
-// ocko.vista-idle: omarchy.idle 4.5.0 with the Windows Vista screensaver. Enabled
-// only while an Vista theme is active (omarchy/vista/bin/vista-mode swaps it for the
-// stock plugin). Everything is the stock service except, marked "Vista:":
-//   - launchScreensaver() runs omarchy/vista/bin/vista-screensaver (xscreensaver's
-//     3D Pipes, one per monitor) when theme.name is an Vista theme, and the
-//     stock omarchy-launch-screensaver otherwise;
-//   - pipes windows (class "TopLevelShell", title "Pipes: ...") count as
-//     screensaver windows, so closing them ends the idle cycle exactly as
-//     closing the stock one does;
-//   - while any screensaver window is up, a 2 s input-idle monitor arms and
-//     the first input after it stops the Vista screensaver (the stock one
-//     dismisses itself on a key press; pipes cannot see input at all);
-//   - the lock stops it once the lock surface is up, so it never renders
-//     under the lock screen.
 
 Item {
   id: root
@@ -42,13 +39,22 @@ Item {
   readonly property int firstIdleTimeoutSeconds: IdleModel.firstIdleTimeout(screensaverTimeoutSeconds, lockTimeoutSeconds)
   readonly property int screensaverDelaySeconds: IdleModel.delayAfterFirstIdle(screensaverTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property int lockDelaySeconds: IdleModel.delayAfterFirstIdle(lockTimeoutSeconds, firstIdleTimeoutSeconds)
-  readonly property bool idleEnabled: stayAwakeStateLoaded && !stayAwake
-  readonly property string screensaverClass: "org.omarchy.screensaver"
-  // Vista: xscreensaver's pipes. Hyprland's class for it is Xt's generic
-  // "TopLevelShell" (WM_CLASS res_class), so the title narrows it.
-  readonly property string vistaScreensaverClass: "TopLevelShell"
-  readonly property string vistaScreensaverTitlePrefix: "Pipes: "
-  readonly property string vistaScreensaver: home + "/.config/omarchy/vista/bin/vista-screensaver"
+  readonly property bool idleEnabled: stayAwakeStateLoaded && !stayAwake && !appInhibited
+
+  // A retimed IdleMonitor can reuse its notification's address and never rebind isIdle; pulsing it off sends the pointer through null.
+  // While idle that pulse would read as the user coming back, so retiming waits until they have.
+  function retimeIdleMonitor() {
+    var timeout = Math.max(1, root.firstIdleTimeoutSeconds)
+    if (idleMonitor.isIdle || idleMonitor.timeout === timeout) return
+
+    idleMonitor.timeout = timeout
+    if (root.idleEnabled) {
+      root.logEvent("idle-monitor-rearm", "timeout=" + timeout)
+      idleMonitorRearmTimer.restart()
+    }
+  }
+
+  onFirstIdleTimeoutSecondsChanged: retimeIdleMonitor()
 
   property bool stayAwake: false
   property bool stayAwakeStateLoaded: false
@@ -58,8 +64,10 @@ Item {
   property bool screensaverStartedThisCycle: false
   property string lastEvent: "starting"
   property string lastEventAt: ""
-  property var screensaverWindows: ({})
-  property int screensaverWindowCount: 0
+  // Apps holding org.freedesktop.ScreenSaver inhibits. They suppress idle like
+  // stay-awake without writing the user's stay-awake toggle.
+  property var appInhibitors: []
+  readonly property bool appInhibited: appInhibitors.length > 0
 
   function secondsFromConfig(value, fallback) {
     return IdleModel.secondsFromConfig(value, fallback)
@@ -90,18 +98,12 @@ Item {
   function launchScreensaver() {
     root.screensaverStartedThisCycle = true
     screensaverLaunchGraceTimer.restart()
-    // Vista: branch on theme.name at run time, so the stock screensaver still
-    // runs if this clone is ever left enabled under a non-Vista theme.
+    // Vista: vista-screensaver under a Vista theme, but only if it exists and is
+    // executable (tested before exec: an exit counts as dismissal); else stock.
     runProcess(screensaverProcess, "screensaver", "[[ $(omarchy-shell lock isLocked 2>/dev/null) == \"true\" ]] || { "
-      + "read -r t < \"$HOME/.local/state/omarchy/current/theme.name\"; "
-      + "if [[ $t == windows-vista || $t == windows-vista-* ]]; then exec \"$HOME/.config/omarchy/vista/bin/vista-screensaver\"; "
+      + "vs=\"$HOME/.config/omarchy/vista/bin/vista-screensaver\"; read -r t < \"$HOME/.local/state/omarchy/current/theme.name\"; "
+      + "if [[ ( $t == windows-vista || $t == windows-vista-* ) && -f $vs && -x $vs ]]; then exec \"$vs\"; "
       + "else exec omarchy-launch-screensaver; fi; }")
-  }
-
-  // Vista: no-op unless vista-screensaver is running.
-  function stopXpScreensaver(reason) {
-    logEvent("vista-screensaver-stop", reason)
-    Quickshell.execDetached([root.vistaScreensaver, "stop"])
   }
 
   function lockSystem(reason) {
@@ -111,9 +113,7 @@ Item {
     screensaverLaunchGraceTimer.stop()
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
-    resetScreensaverWindows()
     runProcess(lockProcess, "lock", "omarchy-system-lock")
-    vistaStopAfterLockTimer.restart()
   }
 
   function startIdleCycle() {
@@ -125,7 +125,6 @@ Item {
     logEvent("idle-cycle-start", "screensaver=" + root.screensaverTimeoutSeconds + " lock=" + root.lockTimeoutSeconds)
     root.idledThisCycle = true
     root.screensaverStartedThisCycle = false
-    resetScreensaverWindows()
 
     // Set this cycle's deadlines once: a bound interval would restart a pending
     // timer from the moment shell.json changes, locking early or late.
@@ -156,68 +155,32 @@ Item {
 
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
-    resetScreensaverWindows()
-  }
-
-  function resetScreensaverWindows() {
-    root.screensaverWindows = ({})
-    root.screensaverWindowCount = 0
-  }
-
-  function setScreensaverWindow(address, visible) {
-    var next = IdleModel.screensaverWindowsAfter(root.screensaverWindows, address, visible)
-    root.screensaverWindows = next.windows
-    root.screensaverWindowCount = next.count
-  }
-
-  function handleScreensaverWindowOpened(address) {
-    setScreensaverWindow(address, true)
-    screensaverLaunchGraceTimer.stop()
-  }
-
-  function handleScreensaverWindowClosed(address) {
-    setScreensaverWindow(address, false)
-
-    if (!root.idleEnabled || !root.idledThisCycle || !root.screensaverStartedThisCycle) return
-    if (root.screensaverWindowCount > 0) return
-
-    // The user dismissed the screensaver before the lock deadline. Treat that
-    // as activity and cancel the pending lock; the lock timer is only allowed
-    // to fire while the screensaver remains up.
-    root.cancelIdleCycle("screensaver-dismissed")
-  }
-
-  function eventParts(event, count) {
-    return IdleModel.eventParts(event, count)
-  }
-
-  function handleHyprlandEvent(event) {
-    var name = String(event && event.name ? event.name : "")
-    if (name === "openwindow") {
-      var open = eventParts(event, 4)
-      var openClass = String(open[2] || "")
-      var vistaPipes = openClass === root.vistaScreensaverClass && String(open[3] || "").indexOf(root.vistaScreensaverTitlePrefix) === 0
-      if (openClass === root.screensaverClass || vistaPipes) root.handleScreensaverWindowOpened(open[0])
-    } else if (name === "closewindow") {
-      var close = eventParts(event, 1)
-      var address = String(close[0] || "")
-      if (root.screensaverWindows[address]) root.handleScreensaverWindowClosed(address)
-    }
   }
 
   function handleActiveSignal() {
     if (!root.idledThisCycle) return
 
-    // Starting the screensaver can make the compositor report activity. Keep
-    // the lock timer running once the screensaver exists (or during its short
-    // launch grace); Hyprland window events cancel the cycle if it exits before
-    // the normal lock deadline.
-    if (root.screensaverStartedThisCycle && (root.screensaverWindowCount > 0 || screensaverLaunchGraceTimer.running)) {
+    // Starting the screensaver can make the compositor report activity, so the
+    // launch grace ignores it.
+    if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running) {
       logEvent("idle-monitor-active", "screensaver cycle remains armed")
       return
     }
 
+    userReturned()
+  }
+
+  function userReturned() {
+    // Input the screensaver never sees (a bound media key, a touchscreen) still means the user is back.
+    if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
     cancelIdleCycle("activity")
+  }
+
+  function handleScreensaverExited() {
+    // Closing while the user is active is a dismissal, even inside the launch grace.
+    if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) {
+      cancelIdleCycle("screensaver-dismissed")
+    }
   }
 
   function handleIdleChanged() {
@@ -234,6 +197,7 @@ Item {
       stayAwake: root.stayAwake,
       stayAwakeStateLoaded: root.stayAwakeStateLoaded,
       stayAwakeStatePath: root.stayAwakeStatePath,
+      appInhibitors: root.appInhibitors,
       idle: idleMonitor.isIdle,
       inIdleCycle: root.idledThisCycle,
       screensaverStarted: root.screensaverStartedThisCycle,
@@ -241,8 +205,8 @@ Item {
       lock: root.lockTimeoutSeconds,
       screensaverDelay: root.screensaverDelaySeconds,
       lockDelay: root.lockDelaySeconds,
-      screensaverWindows: root.screensaverWindowCount,
       timers: {
+        idleMonitorRearm: idleMonitorRearmTimer.running,
         screensaver: screensaverTimer.running,
         lock: lockTimer.running,
         screensaverLaunchGrace: screensaverLaunchGraceTimer.running
@@ -298,35 +262,46 @@ Item {
     return applyStayAwake(!value, true, "ipc")
   }
 
+  function applyAppInhibitors(line) {
+    var inhibitors
+    try {
+      inhibitors = JSON.parse(line).inhibitors
+    } catch (error) {
+      return
+    }
+    if (!Array.isArray(inhibitors)) return
+
+    logEvent("app-inhibitors", inhibitors.map(function(inhibitor) { return inhibitor.app }).join(", ") || "none")
+    root.appInhibitors = inhibitors
+  }
+
+  onAppInhibitedChanged: {
+    if (appInhibited) {
+      if (screensaverProcess.running) screensaverProcess.running = false
+      if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
+      cancelIdleCycle("app-inhibit")
+    } else {
+      Qt.callLater(root.handleIdleChanged)
+    }
+  }
+
   // With both timeouts at 0 the monitor stops reporting, so nothing else would end a running cycle.
   onIdleTimersEnabledChanged: if (!idleTimersEnabled) cancelIdleCycle("idle-timers-disabled")
 
   IdleMonitor {
     id: idleMonitor
-    enabled: root.idleEnabled && root.idleTimersEnabled
-    timeout: Math.max(1, root.firstIdleTimeoutSeconds)
+    enabled: root.idleEnabled && root.idleTimersEnabled && !idleMonitorRearmTimer.running
     respectInhibitors: true
-    onIsIdleChanged: root.handleIdleChanged()
+    onIsIdleChanged: {
+      root.handleIdleChanged()
+      if (!isIdle) root.retimeIdleMonitor()
+    }
   }
 
-  // Vista: input dismisses the screensaver. Armed only while a screensaver
-  // window is up, so it costs nothing otherwise; it must first see 2 s
-  // without input (the launch's own monitor focus changes fall inside
-  // that), then the first input ends it.
-  IdleMonitor {
-    id: vistaInputMonitor
-    enabled: root.screensaverWindowCount > 0
-    timeout: 2
-    respectInhibitors: false
-    onIsIdleChanged: if (enabled && !isIdle) root.stopXpScreensaver("input")
-  }
-
-  // Vista: lockSystem() stops the screensaver once the lock surface is up.
   Timer {
-    id: vistaStopAfterLockTimer
-    interval: 1500
+    id: idleMonitorRearmTimer
+    interval: 150
     repeat: false
-    onTriggered: root.stopXpScreensaver("locked")
   }
 
   Timer {
@@ -338,7 +313,12 @@ Item {
   Timer {
     id: lockTimer
     repeat: false
-    onTriggered: if (root.idleEnabled && root.idledThisCycle && root.lockEnabled) root.lockSystem("lock-timeout")
+    onTriggered: {
+      if (!root.idleEnabled || !root.idledThisCycle || !root.lockEnabled) return
+      // A deadline inside the launch grace must not lock a user who is already back.
+      if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
+      else root.lockSystem("lock-timeout")
+    }
   }
 
   Timer {
@@ -346,28 +326,57 @@ Item {
     interval: 3000
     repeat: false
     onTriggered: {
-      if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && root.screensaverWindowCount === 0 && !idleMonitor.isIdle) {
-        root.cancelIdleCycle("screensaver-not-running")
-      }
+      if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) root.userReturned()
     }
-  }
-
-  Connections {
-    target: Hyprland
-    function onRawEvent(event) { root.handleHyprlandEvent(event) }
   }
 
   Process {
     id: screensaverProcess
-    onExited: function(exitCode, exitStatus) { root.logEvent("process-exit", "screensaver exitCode=" + exitCode + " status=" + exitStatus) }
+    onExited: function(exitCode, exitStatus) {
+      root.logEvent("process-exit", "screensaver exitCode=" + exitCode + " status=" + exitStatus)
+      root.handleScreensaverExited()
+    }
+  }
+  Process {
+    id: screensaverStopProcess
+    // Vista: also stop vista-screensaver (`stop` is a no-op unless it runs).
+    command: ["bash", "-c", "pkill -f '[/]usr/lib/omarchy-screensaver/omarchy-screensaver'; "
+      + "vs=\"$HOME/.config/omarchy/vista/bin/vista-screensaver\"; if [[ -f $vs && -x $vs ]]; then \"$vs\" stop; fi; true"]
   }
   Process {
     id: lockProcess
-    onExited: function(exitCode, exitStatus) { root.logEvent("process-exit", "lock exitCode=" + exitCode + " status=" + exitStatus) }
+    onExited: function(exitCode, exitStatus) {
+      root.logEvent("process-exit", "lock exitCode=" + exitCode + " status=" + exitStatus)
+      // Vista: omarchy-system-lock kills only the stock screensaver once locked.
+      screensaverStopProcess.running = true
+    }
   }
   Process {
     id: wakeProcess
     onExited: function(exitCode, exitStatus) { root.logEvent("process-exit", "wake exitCode=" + exitCode + " status=" + exitStatus) }
+  }
+
+  Process {
+    id: screensaverInhibitService
+    command: ["/usr/bin/python3", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/services/idle/screensaver.py"]
+    // The helper exits when this pipe closes, so it cannot outlive the shell.
+    stdinEnabled: true
+    running: true
+    stdout: SplitParser {
+      onRead: function(line) { root.applyAppInhibitors(line) }
+    }
+    onExited: function(exitCode, exitStatus) {
+      root.logEvent("process-exit", "screensaver-inhibit exitCode=" + exitCode + " status=" + exitStatus)
+      root.appInhibitors = []
+      if (exitCode !== 78) screensaverInhibitRestart.restart()
+    }
+  }
+
+  Timer {
+    id: screensaverInhibitRestart
+    interval: 5000
+    repeat: false
+    onTriggered: screensaverInhibitService.running = true
   }
 
   Process {
@@ -403,6 +412,7 @@ Item {
 
   Component.onCompleted: {
     logEvent("service-ready")
+    retimeIdleMonitor()
     refreshStayAwakeState()
   }
 
@@ -426,7 +436,7 @@ Item {
     }
 
     function toggle(): string {
-      return root.setIdleEnabled(!root.idleEnabled)
+      return root.setIdleEnabled(root.stayAwake)
     }
   }
 }

@@ -1,3 +1,11 @@
+// ocko.vista-polkit: omarchy.polkit for the Windows Vista themes (see omarchy/vista/bin/
+// vista-mode). Lines 9-424 are /usr/share/omarchy/shell/plugins/polkit/PolkitAgent.qml
+// (omarchy.polkit 4.6.0, sha256 91f5548197b14eb94a8c4a90bf0e936286568987da5b7aa5cc9dd6a664904638,
+// lines 1-415: the whole polkit, PAM/fingerprint and drive-unlock flow) verbatim except
+// two "Vista:" lines (the vista/qml import; agentMarkSource via OMARCHY_PATH). The rest
+// is the Vista UAC window in place of stock's (416-702). PolkitModel.js is 4.6.0 verbatim.
+// Re-diff against a newer Omarchy: diff <(sed -n 9,424p PolkitAgent.qml) <(sed -n 1,415p <stock>)
+// (only the two "Vista:" lines differ).
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -7,7 +15,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "PolkitModel.js" as PolkitModel
-import "../../vista/qml"
+import "../../vista/qml"  // Vista: VistaWindow, VistaButton, VistaTextField
 
 Item {
   id: root
@@ -25,9 +33,29 @@ Item {
   property int contentMargin: Style.spacing.panelPadding
   property int fieldHeight: Math.max(Style.space(42), Style.spacing.controlHeight)
 
-  property bool closing: false
+  // Set immediately on polkit auth success or cancel so the overlay drops its
+  // exclusive keyboard focus and pointer grab without waiting for polkitd to
+  // finish tearing down the D-Bus flow.
+  property bool dismissed: false
   property bool submitted: false
+  property bool cancelRevealed: false
   property string currentMessage: ""
+  // What a command asked its next prompt to say, as it knows what it's for
+  // and pkexec names only the program: one prompt, for that program, within
+  // a minute. Taken by the prompt it fits, which keeps it as currentLabel.
+  property var expected: null
+  property string currentLabel: ""
+  // The coding agent a prompt comes from ({ mark, name, light }), whose icon
+  // in the agents plugin takes the padlock's place. Looked up per prompt, and
+  // the padlock waits for the answer so it doesn't flash before the mark.
+  property var currentAgent: null
+  property bool requesterPending: false
+  property int requestSerial: 0
+  readonly property url agentMarkSource: {
+    if (!currentAgent) return ""
+    var suffix = currentAgent.light && Util.luminance(background) >= 0.5 ? "-light.svg" : ".svg"
+    return "file://" + Quickshell.env("OMARCHY_PATH") + "/shell/plugins/agents/assets/" + currentAgent.mark + suffix  // Vista: a clone has no ../agents
+  }
   property string currentPrompt: ""
   property string currentSupplementary: ""
   property bool responseRequired: false
@@ -40,8 +68,26 @@ Item {
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
   property int shakeOffset: 0
+  // The encrypted drive being asked for (omarchy-drive-unlock), not polkit:
+  // the card unlocks it with the password itself, so a wrong one is asked again.
+  property string driveDevice: ""
+  property string driveLabel: ""
+  // Drives waiting their turn, as { device, label }: one card at a time.
+  property var driveQueue: []
 
-  readonly property bool dialogVisible: polkitAgent.isActive || closing
+  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
+
+  onSubmittedChanged: if (submitted) hideCancel()
+
+  PointerMoveGate {
+    id: pointerGate
+    threshold: 8
+  }
+
+  function hideCancel() {
+    cancelRevealed = false
+    pointerGate.reset()
+  }
   // We show one method at a time. Fingerprint owns the dialog while PAM is
   // waiting on the reader (lid open, sensor enrolled); the moment PAM asks for
   // a password — including immediately when the lid is shut and the clamshell
@@ -52,8 +98,28 @@ Item {
   // just frames the centered sensor icon.
   readonly property int cardWidth: fingerprintMode ? cardHeight : Math.min(Style.space(312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
 
+  // A pkexec prompt always shows what it runs on a dimmer second line under
+  // either the caller's reason or the default authorization heading.
   function authorizationLabel(message) {
-    return message ? PolkitModel.authorizationLabel(message, I18n.t) : I18n.t("polkit.authenticationNeeded")
+    var label = PolkitModel.singleLine(currentLabel)
+    if (label !== "") return label
+    var text = message ? PolkitModel.authorizationLabel(message, I18n.t, currentAgent ? currentAgent.name : "") : ""
+    return text !== "" ? text : I18n.t("polkit.authenticationNeeded")
+  }
+
+  // The command a pkexec prompt runs, shown on the second line under the heading.
+  readonly property string labelProgram: PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
+
+  ShellIpc {
+    target: "omarchy.polkit"
+    function expect(program: string, label: string): string {
+      root.expected = { program: program, label: label, until: Date.now() + 60000 }
+      return "ok"
+    }
+    function unlockDrive(device: string, label: string): string {
+      root.queueDrive(device, label)
+      return "ok"
+    }
   }
 
   function loadPamConfig(raw) {
@@ -64,8 +130,19 @@ Item {
     if (!laptopClosedProc.running) laptopClosedProc.running = true
   }
 
+  function clearRequester() {
+    currentAgent = null
+    requesterPending = false
+    requesterTimeout.stop()
+    // A lookup still running is for a prompt that's gone, not for what comes
+    // next, a drive's card included.
+    requestSerial++
+  }
+
   function resetSnapshot() {
     currentMessage = ""
+    currentLabel = ""
+    clearRequester()
     currentPrompt = ""
     currentSupplementary = ""
     responseRequired = false
@@ -73,6 +150,7 @@ Item {
     failed = false
     errorFlash = false
     submitted = false
+    hideCancel()
     passwordInput.text = ""
   }
 
@@ -90,14 +168,91 @@ Item {
     if (responseRequired) submitted = false
   }
 
+  function queueDrive(device, label) {
+    if (device === driveDevice || driveQueue.some(function(d) { return d.device === device })) return
+    driveQueue = driveQueue.concat([{ device: device, label: label }])
+    nextDrive()
+  }
+
+  function nextDrive() {
+    if (driveDevice !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
+    var next = driveQueue[0]
+    driveQueue = driveQueue.slice(1)
+    beginDrive(next.device, next.label)
+  }
+
+  function beginDrive(device, label) {
+    resetSnapshot()
+    driveDevice = device
+    driveLabel = label
+    currentLabel = I18n.t("polkit.unlockDrive").replace("%1", label)
+    responseRequired = true
+    Qt.callLater(refocus)
+  }
+
+  function driveChecked(device, exitCode, error) {
+    if (exitCode === 0) driveQueue = driveQueue.filter(function(d) { return d.device !== device })
+    // An answer for a drive no longer asked for (cancelled, or set aside for polkit).
+    if (device !== driveDevice) return
+    if (exitCode !== 0 && /Incorrect passphrase|No passphrase/.test(error)) {
+      triggerFailureFeedback()
+      return
+    }
+    if (exitCode !== 0) console.warn("omarchy drive unlock failed: " + error.trim())
+    driveDevice = ""
+    resetSnapshot()
+    nextDrive()
+  }
+
   function beginFlow() {
-    closeTimer.stop()
-    closing = false
+    // Polkit's own request takes the card; a drive being asked for waits first in line.
+    if (driveDevice !== "") {
+      driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
+      driveDevice = ""
+    }
+    // A new request starts fresh even if the previous flow is still tearing down.
+    dismissed = false
     submitted = false
+    hideCancel()
     passwordInput.text = ""
     refreshLidState()
     syncFromFlow()
+    // Each request takes the label it was expected with, or none, so one
+    // arriving while the last dialog closes doesn't keep the last label. It is
+    // taken here and not in syncFromFlow, which runs first: Quickshell sets the
+    // flow, and with it isActive, before it says the request started.
+    currentLabel = PolkitModel.expectedLabel(currentMessage, expected, Date.now())
+    if (currentLabel !== "") expected = null
+    findRequester()
     Qt.callLater(refocus)
+  }
+
+  // Only a pkexec prompt names the command line its process can be found by.
+  // A lookup that hangs gives the padlock back after a second.
+  function findRequester() {
+    clearRequester()
+    requesterPending = PolkitModel.promptProgram(currentMessage) !== ""
+    if (!requesterPending) return
+    requesterTimeout.restart()
+    lookUpRequester()
+  }
+
+  // One lookup runs at a time: a prompt that starts while the last one's
+  // still runs gets its own when that ends.
+  function lookUpRequester() {
+    if (requesterProc.running) return
+    requesterProc.forSerial = requestSerial
+    requesterProc.command = ["python3", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/polkit/requester.py", PolkitModel.promptProgram(currentMessage)]
+    requesterProc.running = true
+  }
+
+  function dismissPolkit() {
+    dismissed = true
+    // A queued drive may already have taken the card if cancelRequest() ran first.
+    if (driveDevice === "") {
+      resetSnapshot()
+      nextDrive()
+    }
   }
 
   function refocus() {
@@ -109,6 +264,19 @@ Item {
   }
 
   function submitResponse() {
+    if (driveDevice !== "") {
+      if (submitted) return
+      submitted = true
+      errorFlash = false
+      driveUnlock.secret = passwordInput.text
+      driveUnlock.device = driveDevice
+      driveUnlock.command = ["udisksctl", "unlock", "--no-user-interaction", "--block-device", driveDevice, "--key-file", "/dev/stdin"]
+      driveUnlock.stdinEnabled = true
+      driveUnlock.running = true
+      passwordInput.text = ""
+      keyCatcher.forceActiveFocus()
+      return
+    }
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
     submitted = true
@@ -120,11 +288,12 @@ Item {
 
   function cancelRequest() {
     var flow = polkitAgent.flow
-    passwordInput.text = ""
-    submitted = false
-    closing = true
-    closeTimer.restart()
-    if (flow) flow.cancelAuthenticationRequest()
+    var hadDrive = driveDevice !== ""
+    driveDevice = ""
+    if (!hadDrive && polkitAgent.isActive) dismissed = true
+    resetSnapshot()
+    if (!hadDrive && flow) flow.cancelAuthenticationRequest()
+    nextDrive()
   }
 
   function triggerFailureFeedback() {
@@ -134,16 +303,6 @@ Item {
     errorTimer.restart()
     shakeAnimation.restart()
     Qt.callLater(refocus)
-  }
-
-  Timer {
-    id: closeTimer
-    interval: 300
-    repeat: false
-    onTriggered: {
-      closing = false
-      resetSnapshot()
-    }
   }
 
   Timer {
@@ -169,10 +328,49 @@ Item {
   }
 
   Process {
+    id: requesterProc
+    property int forSerial: 0
+    stdout: StdioCollector { id: requesterOut; waitForEnd: true }
+    onExited: {
+      if (forSerial === root.requestSerial) {
+        requesterTimeout.stop()
+        if (root.dialogVisible) root.currentAgent = PolkitModel.parseRequester(requesterOut.text)
+        root.requesterPending = false
+      } else if (root.requesterPending) {
+        Qt.callLater(root.lookUpRequester)
+      }
+    }
+  }
+
+  Timer {
+    id: requesterTimeout
+    interval: 1000
+    repeat: false
+    onTriggered: {
+      root.requestSerial++
+      root.requesterPending = false
+    }
+  }
+
+  Process {
     id: laptopClosedProc
     command: ["bash", "-c", "omarchy-hw-laptop-closed && echo closed || echo open"]
     stdout: StdioCollector { id: laptopClosedOut; waitForEnd: true }
     onExited: root.laptopClosed = String(laptopClosedOut.text || "").trim() === "closed"
+  }
+
+  // The password goes over stdin, never argv, and closing stdin ends it.
+  Process {
+    id: driveUnlock
+    property string secret: ""
+    property string device: ""
+    stderr: StdioCollector { id: driveUnlockError; waitForEnd: true }
+    onStarted: {
+      write(secret)
+      secret = ""
+      stdinEnabled = false
+    }
+    onExited: function(exitCode) { root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
   }
 
   PolkitAgent {
@@ -182,7 +380,13 @@ Item {
     onAuthenticationRequestStarted: root.beginFlow()
     onIsActiveChanged: {
       if (isActive) root.syncFromFlow()
-      else if (!root.closing) root.resetSnapshot()
+      else {
+        root.dismissed = false
+        if (root.driveDevice === "") {
+          root.resetSnapshot()
+          root.nextDrive()
+        }
+      }
     }
     onIsRegisteredChanged: {
       if (isRegistered) console.log("omarchy polkit agent registered")
@@ -210,19 +414,17 @@ Item {
     }
 
     function onAuthenticationSucceeded() {
-      root.closing = true
-      closeTimer.restart()
+      root.dismissPolkit()
     }
 
     function onAuthenticationRequestCancelled() {
-      root.closing = true
-      closeTimer.restart()
+      root.dismissPolkit()
     }
   }
 
   // ===================================================== Vista User Account Control
-  // ocko.vista-polkit: everything above this line is omarchy.polkit 4.5.0
-  // unchanged (flow handling, PAM/fingerprint logic, cancel/submit). Only the
+  // Vista: everything above this line is omarchy.polkit 4.6.0 unchanged (flow
+  // handling, PAM/fingerprint logic, drive unlock, cancel/submit). Only the
   // window is Vista's UAC credential prompt (consent.exe, measured on
   // ms-uac-credential-rtm.jpg): the secure desktop (the screen dimmed), the
   // teal "Windows needs your permission to continue" banner, the program row,
@@ -231,6 +433,7 @@ Item {
   // a full-screen Overlay surface with exclusive keyboard focus, the request's
   // exact message, the action id, the identity being authenticated, any PAM
   // info/error text, and a masked password field unless PAM asks otherwise.
+  // An encrypted drive (omarchy-drive-unlock) gets one tile for the drive.
   readonly property var flowIdentities: polkitAgent.flow && polkitAgent.flow.identities ? polkitAgent.flow.identities : []
   readonly property string actionId: polkitAgent.flow ? String(polkitAgent.flow.actionId || "") : ""
   readonly property bool supplementaryIsError: polkitAgent.flow ? !!polkitAgent.flow.supplementaryIsError : false
@@ -252,10 +455,11 @@ Item {
   }
 
   // The UAC sound, once per prompt (vista-sound gates it to Vista themes).
+  // dialogVisible already excludes a dismissed flow, so it rises once per card.
   Process { id: uacSound; command: [Quickshell.env("HOME") + "/.config/omarchy/vista/bin/vista-sound", "uac"] }
   onDialogVisibleChanged: {
     detailsOpen = false
-    if (dialogVisible && !closing) uacSound.running = true
+    if (dialogVisible) uacSound.running = true
   }
 
   PanelWindow {
@@ -357,23 +561,43 @@ Item {
         Label9 { x: panel.s(20); text: "If you started this action, continue." }
         Item { width: 1; height: panel.s(8) }
 
-        // The program row: what is asking (verbatim) and the action id.
+        // The program row: what is asking (stock's heading: the expected
+        // label, the agent, or the message), the pkexec command line under it,
+        // and the action id. The requesting agent's mark replaces the icon.
         Row {
           x: panel.s(36)
           spacing: panel.s(30)
-          Image {
+          Item {
             width: panel.s(32); height: panel.s(32)
-            source: root.graphics + "consent/32/107.png"
-            smooth: true
+            Image {
+              id: agentMark
+              anchors.fill: parent
+              source: root.agentMarkSource
+              sourceSize.width: width * 2
+              sourceSize.height: height * 2
+              fillMode: Image.PreserveAspectFit
+              visible: status === Image.Ready
+            }
+            Image {
+              anchors.fill: parent
+              visible: !agentMark.visible
+              source: root.graphics + "consent/32/107.png"
+              smooth: true
+            }
           }
           Column {
             width: body.width - panel.s(36 + 32 + 30 + 20)
             Label9 {
               width: parent.width
-              // Vista: 4.5 leaves currentMessage empty when polkit sends none;
-              // show the stock fallback text then.
-              text: root.currentMessage || I18n.t("polkit.authenticationNeeded")
+              text: root.authorizationLabel(root.currentMessage)
               wrapMode: Text.Wrap
+            }
+            Label9 {
+              visible: text !== ""
+              width: parent.width
+              text: root.labelProgram
+              color: "#575757"
+              wrapMode: Text.WrapAnywhere
             }
             Label9 {
               visible: root.actionId !== ""
@@ -390,6 +614,7 @@ Item {
           width: body.width - panel.s(40)
           wrapMode: Text.Wrap
           text: root.fingerprintMode ? "To continue, touch the fingerprint reader."
+            : root.driveDevice !== "" ? "To continue, type the password for this drive, and then click OK."
             : /^\s*password\s*:?\s*$/i.test(root.currentPrompt || "Password")
               ? "To continue, type an administrator password, and then click OK."
               : "To continue, type your " + root.currentPrompt.replace(/\s*:?\s*$/, "").toLowerCase() + ", and then click OK."
@@ -398,8 +623,9 @@ Item {
         Rectangle { x: panel.s(12); width: body.width - panel.s(24); height: 1; color: "#DFDFDF" }
         Item { width: 1; height: panel.s(16) }
 
-        // One tile per identity; the chosen one is highlighted and holds the
-        // password box (one field: the stock flow addresses it as passwordInput).
+        // One tile per identity (one for the drive in drive mode); the chosen
+        // one is highlighted and holds the password box (one field: the stock
+        // flow addresses it as passwordInput).
         Item {
           id: tiles
           width: body.width
@@ -414,7 +640,7 @@ Item {
             id: tileCol
             width: parent.width
             Repeater {
-              model: root.flowIdentities.length
+              model: root.driveDevice !== "" ? 1 : root.flowIdentities.length
               Item {
                 id: tile
                 required property int index
@@ -450,15 +676,15 @@ Item {
                   Image {
                     anchors.fill: parent
                     anchors.margins: panel.s(4)
-                    source: root.graphics + "account-pictures/usertile7.png"
-                    fillMode: Image.PreserveAspectCrop
+                    source: root.graphics + (root.driveDevice !== "" ? "imageres/32/32.png" : "account-pictures/usertile7.png")
+                    fillMode: root.driveDevice !== "" ? Image.Pad : Image.PreserveAspectCrop
                     smooth: true
                   }
                 }
                 Text {
                   x: panel.s(81)
                   y: tile.chosen && passwordField.visible ? panel.s(10) : (tile.height - height) / 2
-                  text: root.identityLabel(tile.identity)
+                  text: root.driveDevice !== "" ? root.driveLabel : root.identityLabel(tile.identity)
                   textFormat: Text.PlainText
                   color: "#000000"
                   font.family: "Segoe UI"
@@ -470,7 +696,7 @@ Item {
 
           VistaTextField {
             id: passwordField
-            visible: !root.fingerprintMode && root.flowIdentities.length > 0
+            visible: !root.fingerprintMode && (root.flowIdentities.length > 0 || root.driveDevice !== "")
             x: panel.s(26 + 81)
             y: tiles.chosenIndex * panel.s(70) + panel.s(37)
             width: panel.s(193); height: panel.s(21)
@@ -478,10 +704,15 @@ Item {
             enabled: root.dialogVisible
             placeholder: root.submitted ? "Checking..." : (root.currentPrompt ? root.currentPrompt.replace(/\s*:?\s*$/, "") : "Password")
             echoMode: root.responseVisible ? TextInput.Normal : TextInput.Password
-            // Vista: Escape cancels from the field itself, as stock's does.
+            // Escape cancels from the field itself, as stock's does; Return,
+            // which the TextInput passes up after accepted(), submits (stock's
+            // onAccepted: the keyCatcher is not this field's ancestor).
             Keys.onPressed: function(event) {
               if (event.key === Qt.Key_Escape) {
                 root.cancelRequest()
+                event.accepted = true
+              } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                root.submitResponse()
                 event.accepted = true
               }
             }
@@ -495,7 +726,7 @@ Item {
           x: panel.s(26)
           width: body.width - panel.s(52)
           wrapMode: Text.Wrap
-          text: root.errorFlash ? "The user name or password is incorrect." : root.currentSupplementary
+          text: root.errorFlash ? (root.driveDevice !== "" ? "The password is incorrect." : "The user name or password is incorrect.") : root.currentSupplementary
           color: root.errorFlash || root.supplementaryIsError ? "#CC0000" : "#000000"
         }
 
@@ -509,7 +740,8 @@ Item {
           Label9 { width: parent.width; wrapMode: Text.WrapAnywhere; text: "Action:  " + (root.actionId || "(none)") }
           Label9 {
             width: parent.width; wrapMode: Text.Wrap
-            text: "Authenticating as:  " + root.identityLabel(polkitAgent.flow ? polkitAgent.flow.selectedIdentity : null)
+            text: root.driveDevice !== "" ? "Drive:  " + root.driveDevice
+              : "Authenticating as:  " + root.identityLabel(polkitAgent.flow ? polkitAgent.flow.selectedIdentity : null)
           }
         }
 

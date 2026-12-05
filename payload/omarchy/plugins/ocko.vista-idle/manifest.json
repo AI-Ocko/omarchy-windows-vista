@@ -4,7 +4,7 @@
   "name": "Windows Vista screensaver",
   "version": "1.1.0",
   "author": "ocko",
-  "description": "omarchy.idle that runs the Windows Vista 3D Pipes screensaver (omarchy/vista/bin/vista-screensaver) while an Vista theme is active and the stock one otherwise. Enabled only while an Vista theme is active (omarchy/vista/bin/vista-mode).",
+  "description": "omarchy.idle that runs omarchy/vista/bin/vista-screensaver, when one is installed, while a Vista theme is active, and the stock screensaver otherwise. Enabled only while a Vista theme is active (omarchy/vista/bin/vista-mode).",
   "kinds": [
     "service"
   ],
