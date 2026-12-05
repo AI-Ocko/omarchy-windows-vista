@@ -1,11 +1,11 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
-    "plugins/panels/network/Model.js": "1562b0752495f693ef8231148f5e6d99c375d120852e9c312a2b47067aa9a8fa",
-    "plugins/panels/network/Panel.qml": "8beba301a1d87db144543ad888226099c3dd1c2999f2a52106964b5851959adb"
+    "plugins/panels/network/Model.js": "cf7717f684fa3bc47e992cdf9ead228c9c066933cc8c7ad3015a15d36d20a4a3",
+    "plugins/panels/network/Panel.qml": "1956d6c14a2ced842dc71b6c057bf58503d922e7d2a414e58d3b0ddf1d316558"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "b0444ad743b31ac408f8f754174a8220d07bbff98f64f242e1b8544f0916c173",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "2060247cda79abb0c624bf1491bcb709ba0cba4774194fd4d912bb452fe71cb5",
   "external": [
     "AlignVCenter",
     "Color",
@@ -40,9 +40,8 @@
     "canCheckConnectivity",
     "ceil",
     "concat",
-    "connect",
-    "connectWithPsk",
     "connectivityCheckEnabled",
+    "create",
     "duplex",
     "forceActiveFocus",
     "freq",
@@ -60,7 +59,6 @@
     "rx_bytes",
     "slice",
     "sort",
-    "speed",
     "stateChanging",
     "stringify",
     "substring",
@@ -68,7 +66,8 @@
     "toFixed",
     "toUpperCase",
     "trim",
-    "tx_bytes"
+    "tx_bytes",
+    "wifiEnabled"
   ],
   "stockMembers": {
     "cardOrigin": [

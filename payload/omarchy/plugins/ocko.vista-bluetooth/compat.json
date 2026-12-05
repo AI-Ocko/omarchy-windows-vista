@@ -1,16 +1,15 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
     "plugins/panels/bluetooth/Model.js": "b34f3259c6553f20ce37619d2f390cd3293303266f89f2a6df0b6810da384417",
-    "plugins/panels/bluetooth/Panel.qml": "1e03d3ae942f4fe095a57252d1f8253a4de269428bc5444b75ac30da84e1b269"
+    "plugins/panels/bluetooth/Panel.qml": "0759e84f856b11ea77cda83f67f5f6789d5b82ac0dd6a2dc00f156b393c80513"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "f11e5db445fc9d5a85388ba64145d496191b8ee276ac333360667450c9360e05",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "050ece12f2311f4050d435ae948d4f212ba57beb4a4f2052ffe93b6aedd0351b",
   "external": [
     "AlignHCenter",
     "Color",
     "Contain",
-    "Horizontal",
     "I18n",
     "LeftButton",
     "OutCubic",

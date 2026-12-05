@@ -1,13 +1,13 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
-    "plugins/panels/clock/BarWidget.qml": "e73f7a17f74ade40711dffa8262c1773b7bf74fd65a3047011317f588af9f3f6",
+    "plugins/panels/clock/BarWidget.qml": "2dad880fdad722508750f20fd36e19ca8111475b5e6c4cf41bbb740dff14aebf",
     "plugins/panels/clock/Model.js": "8a2645eb75b22d4ee4b278e19b5092a91638f4b3af9a704999f7cd86d7f1091e",
-    "plugins/panels/clock/Panel.qml": "9eed7b315a07c61aeb57aa9ed7ae27b126eea91ecc66af0b5f49ce792ef56b7c",
-    "plugins/panels/clock/WallClock.qml": "369c0c5313a56b9963e6b1853ebf9294b666c3ec9aa9fa819f3becb024a5261d"
+    "plugins/panels/clock/Panel.qml": "82f2f1ac8a6f5d7f05392b108f202c47fe4bdf83544ae86a1c48628bc23a694d",
+    "plugins/panels/clock/WallClock.qml": "483dc91e3dc5550d2e333cd36287aba8deb0b4a489528a6b60d9efefde478a87"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "c8f38c74bddc150405db1e91e4173f1102881e2903c3a7b2ad94c3ae907b0e3b",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "8ea5b1d78812329c73be8624a87929af8dd54c1977bd5a1746471b9d7f11be9c",
   "external": [
     "AlignHCenter",
     "AlignVCenter",
@@ -63,16 +63,13 @@
     "toUpperCase"
   ],
   "stockMembers": {
-    "centerHoverRevealSuppressed": [
-      "Ui/PluginBarApi.qml",
-      "plugins/bar/Bar.qml"
-    ],
     "fontFamily": [
       "Commons/Style.qml",
       "Ui/Button.qml",
       "Ui/ButtonGroup.qml",
       "Ui/ConfirmDialog.qml",
       "Ui/Dropdown.qml",
+      "Ui/HeroButton.qml",
       "Ui/MultiSelect.qml",
       "Ui/NumberField.qml",
       "Ui/OpticalGlyph.qml",
@@ -92,6 +89,7 @@
       "plugins/dev-gallery/GalleryPanel.qml",
       "plugins/emojis/Emojis.qml",
       "plugins/menu/Menu.qml",
+      "plugins/panels/camera/Panel.qml",
       "plugins/panels/dropbox/Panel.qml",
       "plugins/panels/elsewhen/ArcText.qml",
       "plugins/panels/elsewhen/Avatar.qml",
@@ -102,6 +100,7 @@
       "plugins/panels/elsewhen/GlobeFooter.qml",
       "plugins/panels/elsewhen/HeroTitle.qml",
       "plugins/panels/elsewhen/Panel.qml",
+      "plugins/panels/mv7plus/Panel.qml",
       "plugins/panels/tailscale/Panel.qml",
       "plugins/panels/wifiqr/Panel.qml",
       "plugins/polkit/PolkitAgent.qml",
@@ -117,7 +116,8 @@
       "Ui/PanelSectionHeader.qml",
       "Ui/PanelToolTip.qml",
       "Ui/WidgetButton.qml",
-      "plugins/panels/elsewhen/CitySearch.qml"
+      "plugins/panels/elsewhen/CitySearch.qml",
+      "plugins/panels/mv7plus/Panel.qml"
     ],
     "foreground": [
       "Commons/Color.qml",
@@ -146,6 +146,7 @@
       "plugins/emojis/Emojis.qml",
       "plugins/image-picker/ImagePicker.qml",
       "plugins/menu/Menu.qml",
+      "plugins/panels/camera/Panel.qml",
       "plugins/panels/dropbox/Panel.qml",
       "plugins/panels/elsewhen/Avatar.qml",
       "plugins/panels/elsewhen/CityRow.qml",
@@ -155,6 +156,7 @@
       "plugins/panels/elsewhen/GlobeFooter.qml",
       "plugins/panels/elsewhen/HeroTitle.qml",
       "plugins/panels/elsewhen/Panel.qml",
+      "plugins/panels/mv7plus/Panel.qml",
       "plugins/panels/tailscale/Panel.qml",
       "plugins/polkit/PolkitAgent.qml",
       "plugins/reminders/ReminderFlow.qml"
@@ -167,15 +169,6 @@
     ],
     "loadedContentHeight": [
       "Ui/KeyboardPanel.qml"
-    ],
-    "settings": [
-      "Ui/BarIndicator.qml",
-      "Ui/BarWidget.qml",
-      "Ui/Panel.qml",
-      "plugins/agents/Main.qml",
-      "plugins/bar/Bar.qml",
-      "plugins/panels/dropbox/Service.qml",
-      "plugins/panels/tailscale/Service.qml"
     ]
   }
 }

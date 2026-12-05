@@ -1,25 +1,37 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
-    "plugins/panels/monitor/Model.js": "4374daa9cf57e7428dadfd7b0156ee8cef75b32a934ddd82b30dc4d0bf6d7c5c",
-    "plugins/panels/monitor/Panel.qml": "b405184f103f1e82200a1aebe984f2c654804009af27cad58d056368e948afca"
+    "plugins/panels/monitor/Model.js": "6f008f7580d597ba3dff75206f0f5f4d69d64dffcbc00cd75281387523942b94",
+    "plugins/panels/monitor/Panel.qml": "f7eb5f385b2f1fc98dd69330b561096421b4590fe80463108fdf4f3253d7da32"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "201276e57b68925dbe76b2db7c1d10fe18955565d3c3b8cd1199ef12cdaa7c56",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "04adc2460f689639176cee491fefae78f2149a9d2a53e865950047b33a33f91c",
   "external": [
     "AlignHCenter",
     "I18n",
     "PlainText",
     "Raised",
     "WordWrap",
+    "availableModes",
+    "callLater",
+    "concat",
+    "hypot",
     "indexOf",
     "isArray",
+    "join",
+    "make",
     "mapToItem",
+    "physicalHeight",
+    "physicalWidth",
     "push",
-    "replace",
+    "reverse",
     "round",
+    "slice",
+    "some",
     "sort",
     "stringify",
+    "test",
+    "toFixed",
     "trim"
   ],
   "stockMembers": {

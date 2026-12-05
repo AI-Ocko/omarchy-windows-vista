@@ -1,18 +1,18 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
-    "plugins/bar/widgets/Tray.qml": "bb0a6d360d885df58ac8ab44ff1a3668a3d913c36257a15e6282c4720dba8d2f",
-    "plugins/bar/widgets/TrayModel.js": "e2a06e56334a37f41f057ba7ef128a870b9b37e6e489dd502dfde979b5af7247"
+    "plugins/bar/widgets/Tray.qml": "e6c6e4f4797fd18bb5fd7cc1717a7bb59a28e2ad85191b67c59c2bcde4bb0b6a",
+    "plugins/bar/widgets/TrayModel.js": "3512132cff5cb23dce82f59c1e37403dab779a9c02ece917db2e724e368af2e8"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "7f4ab10fdd19c20d6de6fb582c185922bb22d986391bf2bb9dbad8fd3fcde412",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "ab9084caae2c34382785cf6624e754b11a1c1821b2fa8411b74cc5af8147608a",
   "external": [
+    "Bezier",
     "Checked",
     "Color",
     "Flip",
     "LeftButton",
     "MiddleButton",
-    "OutCubic",
     "Passive",
     "PreserveAspectFit",
     "QsWindow",
@@ -25,8 +25,8 @@
     "checkState",
     "concat",
     "createObject",
-    "devicePixelRatio",
     "hasChildren",
+    "hasMenu",
     "indexOf",
     "instances",
     "isArray",

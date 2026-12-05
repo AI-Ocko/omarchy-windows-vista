@@ -1,11 +1,11 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
-    "plugins/panels/audio/Model.js": "cac32aa2c2a2449223f64bfd935be360b4f61eb8112d4f62dc21270447eaee1b",
-    "plugins/panels/audio/Panel.qml": "f75564d2a8be05a18d832be926747b298401748d6e976a0c39f9053456439d09"
+    "plugins/panels/audio/Model.js": "0b182fc84d4c8bfdd59906f7c837c322980cec46a71ea73d360327dcae16ce60",
+    "plugins/panels/audio/Panel.qml": "3bb0136816b7e5fde816995d7f283876aaac5fbe0ffae9036c71ea11d8b7d331"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "b6b5403873a9350d1d0730670919ad3570767eef3be86ec6bf7712ff3e83e6d3",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "0a3513ce799a51921ddfab3f0289382759c8f330ea4d23ffc769f78208fee428",
   "external": [
     "AlignHCenter",
     "Color",
@@ -38,7 +38,6 @@
     "push",
     "replace",
     "round",
-    "slice",
     "sort",
     "stringify",
     "styleHints",

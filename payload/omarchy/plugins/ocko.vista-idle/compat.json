@@ -1,16 +1,17 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
-    "plugins/services/idle/IdleModel.js": "4684ae9b2ffa79490cfbeda54d50d9d072a56fcb5ad765303ebfa1beceea7c71",
-    "plugins/services/idle/Service.qml": "37bc82e65a772744d1e80538d2b15d945d259f53293dabc2a38a633dd4590d85"
+    "plugins/services/idle/IdleModel.js": "9d797cbf77397bb3abf9c9a0d16d3d3ab58d407bba18fe6dbd1f8f5c4e786585",
+    "plugins/services/idle/Service.qml": "956a461e4b31ca3f3cd7260893608ee91fd6ba12a3cdf2bc72c47d1d1f4aaf76"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "14c20945f54b29afacecf06bd593d9ad343b4d244476bb20da9dc899a6c93fff",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "26719babb35453e27a4f5612de68018dec53d7c72e7ff79f64bc7983dbb818c4",
   "external": [
     "callLater",
     "env",
-    "indexOf",
+    "isArray",
     "isIdle",
+    "join",
     "log",
     "push",
     "stringify",

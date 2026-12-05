@@ -1,11 +1,11 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
-    "plugins/polkit/PolkitAgent.qml": "f14077e4b9e38ad07955df5761a35869dda9f5e2ad82cd889bf4d731a1143313",
-    "plugins/polkit/PolkitModel.js": "e9f7345f22997b47cdf8a10701e4c2063c847b2d204e788de95475b6cda6f20a"
+    "plugins/polkit/PolkitAgent.qml": "91f5548197b14eb94a8c4a90bf0e936286568987da5b7aa5cc9dd6a664904638",
+    "plugins/polkit/PolkitModel.js": "38832da8b2b1d01b22963aa29e918c40a73fe498ba3aaf936a4b2f01540e7c5f"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "868aebaa1ec10cd8a5a305a188fa60c8e4ec65ffedd1c9b6e427beef2c500879",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "ce2fb10ec10319651119db7d23d148cab37f6583c1fe9b7eafbd4f5f2ff7b290",
   "external": [
     "BeforeItem",
     "Color",
@@ -17,24 +17,34 @@
     "OutQuad",
     "Overlay",
     "PlainText",
-    "Wrap",
+    "PreserveAspectFit",
+    "Ready",
     "WrapAnywhere",
     "callLater",
     "cancelAuthenticationRequest",
     "charAt",
+    "concat",
     "env",
     "forceActiveFocus",
     "indexOf",
     "inputPrompt",
     "isGroup",
     "isResponseRequired",
+    "lastIndexOf",
     "log",
     "replace",
+    "slice",
+    "some",
     "supplementaryMessage",
     "test",
     "toLowerCase",
     "trim",
     "warn"
   ],
-  "stockMembers": {}
+  "stockMembers": {
+    "reset": [
+      "Commons/UntypedInput.qml",
+      "Ui/PointerMoveGate.qml"
+    ]
+  }
 }

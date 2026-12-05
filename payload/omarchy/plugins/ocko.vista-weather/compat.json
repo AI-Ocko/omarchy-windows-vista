@@ -1,12 +1,12 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
     "plugins/panels/weather/BarWidget.qml": "ab3e32b97cf37847ff880a44013133eef9b9f04fe7258b692b30e7b24c6de4ca",
-    "plugins/panels/weather/Model.js": "3e7dee236b287a6b58fdb1ef9597a2e0bdbe014473795147e47ed97ff78ce579",
-    "plugins/panels/weather/Panel.qml": "55dfe63d84b5421a5e3cad0f619bc3e0a5b3b495a972b44af0fe3a32269ed829"
+    "plugins/panels/weather/Model.js": "38e56ac20e0233ef8b0c966401f1928954e30b4bf416b921d6190d804eac0f64",
+    "plugins/panels/weather/Panel.qml": "652b016c40ff1abec5398fa3c4e1c6771b9e2d5e218789e61190f8909a39b705"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "5ef3b0c625f90717959f3b66cfbc5a974ca550e4cfcadda1d90e72094e27785e",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "0791aa16f3ec3a79f160b0173a30bee308b911252375de01753b3fcdc10a0c67",
   "external": [
     "AlignHCenter",
     "I18n",
@@ -26,6 +26,8 @@
     "areaName",
     "callLater",
     "charCodeAt",
+    "concat",
+    "country_code",
     "current_condition",
     "env",
     "forceActiveFocus",
@@ -50,16 +52,13 @@
     "test",
     "toFixed",
     "toLowerCase",
+    "toUpperCase",
     "trim",
     "weatherCode",
     "weather_code",
     "wind_speed_10m"
   ],
   "stockMembers": {
-    "centerHoverRevealSuppressed": [
-      "Ui/PluginBarApi.qml",
-      "plugins/bar/Bar.qml"
-    ],
     "date": [
       "plugins/panels/clock/WallClock.qml"
     ],
@@ -68,15 +67,6 @@
     ],
     "loadedContentHeight": [
       "Ui/KeyboardPanel.qml"
-    ],
-    "settings": [
-      "Ui/BarIndicator.qml",
-      "Ui/BarWidget.qml",
-      "Ui/Panel.qml",
-      "plugins/agents/Main.qml",
-      "plugins/bar/Bar.qml",
-      "plugins/panels/dropbox/Service.qml",
-      "plugins/panels/tailscale/Service.qml"
     ],
     "spacing": [
       "Commons/Style.qml"

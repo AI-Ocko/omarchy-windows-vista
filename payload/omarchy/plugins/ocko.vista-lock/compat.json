@@ -1,12 +1,12 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
     "plugins/lock/FingerprintModel.js": "6684762de3e3b88445a165344a9093e8faedb0647137199f16ffd1861db6f87c",
-    "plugins/lock/LockView.qml": "e5ec598e4dfafc0c6acb3ab8de1c3be810437ae943f6888fdcf1f92a6400876a",
-    "plugins/lock/Service.qml": "cf9da581ab749194d44d5f7f73dc028704373f59dd6b131a90b9c07419fed7c9"
+    "plugins/lock/LockView.qml": "24b0833d34db9e6b21dc83460c31ddd011f7ac7ae2ddf8257d03e641bfb929bd",
+    "plugins/lock/Service.qml": "62ee28db8469fe7e57d0b2f950077c483778416402a2ff0d2c06c3c8bf06fe3c"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "29874fa97f3eb0d829598a57b229220bceb7105d613166e70dea4291cbfb4584",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "415ad369bea847c46d06dcf95cfe5e77c7f0296b1e6f417143954301ad2fb3e2",
   "external": [
     "AlignHCenter",
     "AlignVCenter",
@@ -14,11 +14,13 @@
     "ControlModifier",
     "Error",
     "I18n",
+    "InOutSine",
     "Key_Backspace",
     "Key_Delete",
     "Key_Escape",
     "Key_U",
     "LeftButton",
+    "OutQuad",
     "Overlay",
     "PlainText",
     "Raised",
@@ -59,7 +61,8 @@
       "Ui/BackgroundMedia.qml",
       "plugins/background/Background.qml",
       "plugins/panels/elsewhen/CityRow.qml",
-      "plugins/panels/elsewhen/DaylightStrip.qml"
+      "plugins/panels/elsewhen/DaylightStrip.qml",
+      "plugins/panels/fingerprint/Enrollment.qml"
     ]
   }
 }

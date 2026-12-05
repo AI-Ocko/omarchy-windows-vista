@@ -1,11 +1,11 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
-    "plugins/osd/Osd.qml": "7ae5b2a17a3da502fb51d09a6113e77efbf3216d61d722969d9dd81367afb676",
+    "plugins/osd/Osd.qml": "ab4958ee4252dd98c9b698a7507d844bcbb3cf46b7e7ebc7f4df90ab9130d4a1",
     "plugins/osd/OsdModel.js": "07ef57284ec7af574a5320450a52b231845adfbe2b3ce18d5c0dbabca8f3ed9d"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "264421233bf2184b2223994aee847d987c36a724164b70ed5f2a50344669b5fc",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "c2153e0e04a0edc6ce4cb25bb8ff4f30b1930dfd6fdb8473bc1afe883ac2410a",
   "external": [
     "I18n",
     "PlainText",

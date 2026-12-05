@@ -1,17 +1,16 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
-    "plugins/panels/power/Model.js": "0a7f42b18dcdea6da54e02813f0fe9ff57e355f16e7a9caba1ba63913420ca43",
-    "plugins/panels/power/Panel.qml": "145cd9632d8caa3a9b390b27cb6e7382b2ccb83610ae4bda04a2755c52a75068"
+    "plugins/panels/power/Model.js": "c1c3e89d22d33a728b29a66f3b5602356950db3fd449e2f43f5445dc3227ade0",
+    "plugins/panels/power/Panel.qml": "bae84e7cbfec3bdfcb43d7ef087ed6689717df6252f5a323c2c7ff3ff9d59bb1"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "89a53f8ac7f53c729fb3c77c34ce8e72400e4eb5a2cf740370718380f48745dd",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "7c094075c2e64d2e16e71ff6ed7fd8181222296892a02f70cd0f05b9619c8b42",
   "external": [
     "Color",
     "I18n",
     "OutCubic",
     "RightButton",
-    "Wrap",
     "assign",
     "callLater",
     "ceil",
@@ -21,24 +20,36 @@
     "indexOf",
     "isArray",
     "isPresent",
+    "join",
+    "limit_end",
+    "limit_mode",
+    "limit_state",
+    "limit_supported",
     "onBattery",
     "push",
     "replace",
     "round",
+    "sleep_drain_pct",
+    "sleep_drain_pct_hr",
+    "sleep_drain_w",
+    "sleep_duration",
+    "sleep_mode",
+    "sleep_s0ix",
     "slice",
     "substring",
     "timeToEmpty",
     "timeToFull",
     "toFixed",
+    "toString",
     "toUpperCase",
     "trim"
   ],
   "stockMembers": {
-    "glyphPaintedWidth": [
-      "Ui/BarIconButton.qml"
-    ],
     "loadedContent": [
       "Ui/KeyboardPanel.qml"
+    ],
+    "paintedContentWidth": [
+      "Ui/BarIconButton.qml"
     ]
   }
 }

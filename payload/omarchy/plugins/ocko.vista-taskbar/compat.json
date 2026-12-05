@@ -1,17 +1,18 @@
 {
-  "verified": "omarchy 4.5.0-3",
+  "verified": "omarchy 4.6.0-1",
   "stock": {
-    "plugins/bar/Bar.qml": "865998cec3114a395e130e1ff16f92486c3fad8da59400035b95c11522c2b235",
-    "plugins/bar/BarModel.js": "9394b2ca8256518bbe04a8b11f4b740e20c2d9c0859372eda475dc33200471b8"
+    "plugins/bar/Bar.qml": "c6de96efd2f7f52fe64e83c580a37b80a9f209560a3d6d0012f3c77d472986dd",
+    "plugins/bar/BarModel.js": "c54906d2e6ad196cfd22a8e4b9589d8fb5ed76f898d8b9b5e2a1593e0920236e"
   },
-  "shared": "a89a85796e5321e02fff44aa5f19687a0d862af09479626f3ef92352c4788823",
-  "self": "f04ff71bc04f92d456c3a07acb962a6c8ce0290fe96aca0b212c44434643653e",
+  "shared": "45768bf2e6aa7910456d0b0b7931200684335101e1ce8d8b75b1cfb0fe19a14d",
+  "self": "59cfc271cd97353b301bfc9455f69c7e55e812be4b5ea141d8eba1bfdf8eef4e",
   "external": [
     "AlignHCenter",
     "AlignTop",
     "AlignVCenter",
     "AllButtons",
     "AltModifier",
+    "Bezier",
     "Color",
     "Ellipse",
     "Error",
@@ -37,9 +38,9 @@
     "StopAtBounds",
     "Stretch",
     "StyledText",
+    "Window",
     "activeToplevel",
     "advanceWidth",
-    "alt",
     "applications",
     "assign",
     "binding",
@@ -53,24 +54,26 @@
     "create",
     "createObject",
     "delete",
-    "devicePixelRatio",
     "env",
+    "every",
     "expandedChanged",
+    "font$",
     "forEach",
     "forceActiveFocus",
     "formatDateTime",
     "genericName",
     "get",
     "grabToImage",
+    "hasFullscreen",
     "hasOwnProperty",
     "heuristicLookup",
     "iconPath",
     "indexOf",
+    "instances",
     "isArray",
     "join",
     "keywords",
     "lastIndexOf",
-    "lastIpcObject",
     "lastwindowtitle",
     "localeCompare",
     "logout$",
@@ -85,6 +88,7 @@
     "random",
     "rect",
     "reduce",
+    "refreshMonitors",
     "refreshToplevels",
     "refreshWorkspaces",
     "replace",
@@ -100,6 +104,7 @@
     "stringify",
     "substring",
     "test",
+    "toFixed",
     "toLowerCase",
     "toString",
     "trim",
@@ -107,52 +112,5 @@
     "warn",
     "wayland"
   ],
-  "stockMembers": {
-    "closeForPopoutSwitch": [
-      "Ui/Panel.qml",
-      "plugins/panels/clock/BarWidget.qml",
-      "plugins/panels/weather/BarWidget.qml"
-    ],
-    "contentScale": [
-      "Ui/BarIconContent.qml"
-    ],
-    "heldButtons": [
-      "Ui/WidgetButton.qml"
-    ],
-    "iconComponent": [
-      "Ui/BarIconButton.qml",
-      "Ui/PanelHero.qml"
-    ],
-    "indicatorsModule": [
-      "plugins/bar/widgets/Indicators.qml"
-    ],
-    "openPanelIndicatorItem": [
-      "plugins/bar/widgets/Tray.qml"
-    ],
-    "opticalSize": [
-      "Ui/BarIconButton.qml"
-    ],
-    "remapping": [
-      "Ui/ScreenMoveRemap.qml"
-    ],
-    "revealProgress": [
-      "plugins/background/Background.qml",
-      "plugins/bar/widgets/Tray.qml"
-    ],
-    "sectionHost": [
-      "plugins/bar/widgets/Tray.qml"
-    ],
-    "sectionShown": [
-      "plugins/bar/widgets/Tray.qml"
-    ],
-    "setIndicatorAreaHovered": [
-      "plugins/bar/widgets/Indicators.qml"
-    ],
-    "sourceComponent": [
-      "Ui/BarIconContent.qml"
-    ],
-    "trayItemExtent": [
-      "plugins/bar/widgets/Tray.qml"
-    ]
-  }
+  "stockMembers": {}
 }
