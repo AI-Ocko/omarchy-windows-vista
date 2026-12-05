@@ -190,6 +190,9 @@ local TOML_TEXT = {
   "red", "green", "yellow", "blue", "magenta", "cyan", "orange", "brown",
   "bright_red", "bright_green", "bright_yellow", "bright_blue", "bright_magenta", "bright_cyan",
   "foreground", "dark_foreground", "light_foreground", "bright_foreground", "muted",
+  -- Omarchy 4.6's boot splash and login screen draw these on splash_background,
+  -- which is black like `background` in every Vista scheme.
+  "splash_foreground", "splash_accent", "splash_error",
 }
 local TOML_EXEMPT = {
   background = "the background itself",
@@ -199,6 +202,7 @@ local TOML_EXEMPT = {
   selection = "the selection background",
   selection_background = "the selection background",
   selection_foreground = "text on the selection: measured against selection_background instead",
+  splash_background = "the boot splash's background itself (black, as background)",
   accent = "the scheme's frame colour, not chosen for text (Graphite #4B4B4B is 2.41: a known gap)",
 }
 -- The 14 ANSI keys, and the same colour in neovim.lua's `colors` and foot's

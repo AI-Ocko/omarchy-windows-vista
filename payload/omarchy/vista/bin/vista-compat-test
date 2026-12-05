@@ -32,9 +32,10 @@ Always checked, before anything else:
                  "fail stock member gone: <name> (was in <files>)".
                  Recorded names are the ones the plugin reads (a) anywhere in
                  a chain starting at `parent` (parent.button.text: button,
-                 text), (b) in `"<name>" in <expr>` tests and (c) as <id>.<name>
-                 where <id> names an instance of a stock type (a .qml under
-                 Ui/, Commons/ or the cloned stock plugin). Names the plugin
+                 text) and (b) as <id>.<name> where <id> names an instance of a
+                 stock type (a .qml under Ui/, Commons/ or the cloned stock
+                 plugin). A name read only behind a `"<name>" in <expr>` guard
+                 is optional, so it is not recorded. Names the plugin
                  or omarchy/vista/qml define, and a few Qt built-ins (width,
                  text, anchors, ...), are left out. A heuristic, by name only:
                  it does not know which object a chain reaches, so a member
@@ -59,7 +60,10 @@ Always checked, before anything else:
   fail           either check failed.
 
 --record runs both checks and, for each plugin that passes, rewrites its
-compat.json for the Omarchy installed now. Run it after verifying Vista on a new
+compat.json for the Omarchy installed now. `stock` is every plugin file that
+mirrors a file in the cloned stock plugin, plus any entry already recorded for
+a stock file elsewhere in the shell (a file vendored from another plugin),
+re-hashed. Run it after verifying Vista on a new
 Omarchy release (or after editing a plugin) and commit the result.
 
 --runtime reads the journal of the running Omarchy shell (the one quickshell
@@ -111,7 +115,6 @@ MEMBER_DEF = re.compile(
     + r'|\bsignal\s+' + NAME
     + r'|\bid\s*:\s*' + NAME)
 PARENT_CHAIN = re.compile(r'(?<![\w$.])parent((?:\s*\??\.\s*[A-Za-z_$][\w$]*)+)')
-IN_TEST = re.compile(r'(["\'])([A-Za-z_$][\w$]*)\1\s+in\b')
 TYPE_OPEN = re.compile(r'(?<![\w$.])(?:[A-Za-z_]\w*\.)?([A-Z]\w*)\s*\{')
 # Qt Quick members (Item, Rectangle, Text, anchors, font) and JS built-ins:
 # stock declares some of them too, but they never go away.
@@ -154,10 +157,6 @@ def stock_reads(paths, stock_types):
         c = code(p)
         for m in PARENT_CHAIN.finditer(c):
             names.update(re.findall(r'[A-Za-z_$][\w$]*', m.group(1)))
-        # The "<name>" in tests need the strings code() blanks; comments go.
-        text = TOKENS.sub(lambda m: m.group(0) if m.group(0)[0] in "\"'" else " ",
-                          p.read_text(encoding="utf-8", errors="replace"))
-        names.update(m.group(2) for m in IN_TEST.finditer(text))
         for m in TYPE_OPEN.finditer(c):
             if m.group(1) not in stock_types:
                 continue
@@ -441,6 +440,9 @@ def main():
                     s = stock_dir / f.relative_to(p)
                     if s.is_file():
                         stock[str(s.relative_to(shell))] = sha(s)
+            for rel in compat.get("stock", {}):
+                if rel not in stock and (shell / rel).is_file() and not (stock_dir and (shell / rel).is_relative_to(stock_dir)):
+                    stock[rel] = sha(shell / rel)
             used = used_in(own)
             if stock_members is None:
                 stock_members = {}

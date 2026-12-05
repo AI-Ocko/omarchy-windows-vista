@@ -57,9 +57,11 @@ vista_theme_active() {
 # gtk-theme, icon-theme and color-scheme are re-derived for the *new* theme by
 # omarchy-theme-set-gnome before this hook runs; writing the saved values back
 # would give e.g. amber-crt Miasma's icon theme. So Vista sets gtk-theme (the
-# scheme's B00merang GTK theme, named in the theme's gtk.theme) and
-# color-scheme (Vista is light, though its terminal palette makes colors.toml
-# "dark") without restoring them; icon-theme comes from icons.theme.
+# scheme's B00merang GTK theme, named in the theme's gtk.theme), color-scheme
+# (Vista is light, though its terminal palette makes colors.toml "dark") and
+# icon-theme (the theme's icons.theme; Omarchy 4.6 forces Adwaita for every
+# theme in omarchy-theme-set-gnome and -qt, so Vista writes it for GTK and
+# qtengine itself) without restoring them: Omarchy's next theme set does.
 GSETTINGS_SAVED=(gtk-theme icon-theme cursor-theme cursor-size font-name document-font-name monospace-font-name)
 # Vista pins no text size of its own. @PT@ is the point size of the font Vista
 # replaces, read from saved-state.json: Segoe UI takes the pre-Vista
@@ -118,6 +120,21 @@ gsettings_apply() {
   [[ -r $THEME_DIR/gtk.theme ]] && read -r gtk <"$THEME_DIR/gtk.theme"
   if [[ -n $gtk ]]; then
     gsettings set "$SCHEMA" gtk-theme "$gtk" || { log "gsettings set gtk-theme $gtk failed"; rc=1; }
+  fi
+  local icons="" qt
+  [[ -r $THEME_DIR/icons.theme ]] && read -r icons <"$THEME_DIR/icons.theme"
+  if [[ -n $icons ]]; then
+    gsettings set "$SCHEMA" icon-theme "$icons" || { log "gsettings set icon-theme $icons failed"; rc=1; }
+    # qtengine: only .theme.iconTheme, through a dotfiles symlink, as omarchy-theme-set-qt writes it
+    qt=${XDG_CONFIG_HOME:-$HOME/.config}/qtengine/config.json
+    if [[ -f $qt && $(jq -r '.theme.iconTheme // empty' "$qt") != "$icons" ]]; then
+      qt=$(realpath "$qt")
+      if jq --arg i "$icons" '.theme.iconTheme = $i' "$qt" >"$qt.vista-tmp"; then
+        mv "$qt.vista-tmp" "$qt"
+      else
+        rm -f "$qt.vista-tmp"; log "qtengine iconTheme $icons failed"; rc=1
+      fi
+    fi
   fi
   gsettings set "$SCHEMA" color-scheme prefer-light || { log "gsettings set color-scheme failed"; rc=1; }
   if [[ -n ${GSETTINGS_VISTA[cursor-theme]-} ]]; then hypr_cursor "${GSETTINGS_VISTA[cursor-theme]}" || rc=1; fi

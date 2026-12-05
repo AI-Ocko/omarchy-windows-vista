@@ -40,3 +40,12 @@ bright_yellow  = "#FFFF00"
 bright_blue    = "#8080FF"
 bright_magenta = "#FF00FF"
 bright_cyan    = "#00FFFF"
+
+# Omarchy 4.6 boot splash and login screen (omarchy-theme-set-splash reads
+# splash_*): Vista's winload screen, black with white text and the green of
+# its progress blocks (sampled, see vista/bin/vista-boot), not the desktop
+# accent, which is dark grey in Graphite.
+splash_background = "#000000"
+splash_foreground = "#FFFFFF"
+splash_accent     = "#A6B174"
+splash_error      = "#F90000"
