@@ -119,7 +119,8 @@ closes them). Chromium's tab-strip colour follows at once.
   and the bar layout's widget entries name the Vista clones, each keeping the
   id it replaced in `vistaFrom`; your own clones of the same stock plugins are
   disabled meanwhile, so `omarchy-shell` calls reach the Vista ones; Omarchy's
-  dock is off), gsettings fonts and pointer,
+  dock is off), gsettings fonts, pointer and icon theme (Vista's icons, which
+  Omarchy 4.6 would set to Adwaita; Qt apps' icon theme too),
   `~/.config/gtk-3.0/gtk.css` moved aside, `~/.config/gtk-4.0/gtk.css`
   linked to the scheme's palette, `~/.config/fastfetch/config.jsonc`,
   `~/.config/omarchy/branding/{about,screensaver}.txt`, your Zen profile's
@@ -132,8 +133,8 @@ closes them). Chromium's tab-strip colour follows at once.
   is converted to the Omarchy 4.5 format by Omarchy's own two layout
   migrations, which 4.5's update could not apply while the Vista taskbar was
   selected. A theme with its own replacement bar keeps the layout as it is.
-- Once, on the first switch to Vista after updating to this release on
-  Omarchy 4.5: the notification files the previous Vista release (4.0-era)
+- Once, on the first switch to Vista after updating to release 1.1.0 or
+  later on Omarchy 4.5 or later: the notification files the previous Vista release (4.0-era)
   had left in `~/.local/state/omarchy/notifications` are removed, by running
   Omarchy's own clean-up migration again.
 - Nothing system-wide unless you choose the boot splash.
@@ -157,7 +158,13 @@ closes them). Chromium's tab-strip colour follows at once.
 
 ## Boot splash (optional)
 
-`~/.config/omarchy/vista/bin/vista-boot` installs a Plymouth theme: Vista's
+Omarchy 4.6 replaced Plymouth with its own boot splash and SDDM with greetd,
+so on 4.6 `vista-boot` does nothing at boot; it is kept for Omarchy 4.5 and
+earlier. On 4.6 the Vista themes colour Omarchy's own splash and login screen
+instead (black, white text, the Vista boot bar's green: `splash_*` in each
+theme's `colors.toml`).
+
+On Omarchy 4.5 and earlier, `~/.config/omarchy/vista/bin/vista-boot` installs a Plymouth theme: Vista's
 black boot screen with the green bar, a disk-password prompt in the same
 style, and the shutdown screen. It is the only part that uses sudo, and it
 changes how your machine boots, so try it first:
@@ -174,8 +181,8 @@ disk password blind also works) or pick a Limine snapshot, then
 
 ## Omarchy and Hyprland versions
 
-Built against Omarchy 4.5.0 (see `VERSION`); for Omarchy 4.0.x, use the
-previous release (1.0.0). Every shell plugin copies stock
+Built against Omarchy 4.6.0 and Hyprland 0.57.2 (see `VERSION`); for
+Omarchy 4.5.x use release 1.1.0, for Omarchy 4.0.x release 1.0.0. Every shell plugin copies stock
 Omarchy code; `VERSION` lists which stock files each one copies (sha256). On
 each switch to Vista, `vista-compat-test` checks them against the Omarchy you
 have: a part an update broke falls back to Omarchy's own (one notification
@@ -186,7 +193,7 @@ by name, that the stock members the Vista code reads still exist (a member
 reached by a changed parent depth needs the `--runtime` scan below).
 `vista-compat-test --runtime` lists any warning the running shell has logged
 from a Vista part (the installer runs it at the end).
-The title bars are tied to Hyprland 0.56.x and are rebuilt by themselves
+The title bars are tied to Hyprland 0.57.x and are rebuilt by themselves
 after a Hyprland update (one notification if that fails); until then, or on
 another Hyprland version, windows have no title bars.
 
@@ -196,7 +203,7 @@ Measured on a laptop with a quad-core Intel i5 and two batteries, on battery, id
 the same brightness throughout: 30 s to settle, then 3 minutes per theme with
 `power_now` sampled every 5 s; CPU is the process's own time over those 3
 minutes, as % of one core (Omarchy 4.0.6, Hyprland 0.56.2, 2026-10-31; not
-re-measured for Omarchy 4.5).
+re-measured for Omarchy 4.5 or 4.6).
 
 | theme | power, average (W) | min-max (W) | quickshell CPU | Hyprland CPU |
 |---|---|---|---|---|
