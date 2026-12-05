@@ -1,12 +1,18 @@
+// ocko.vista-osd: omarchy.osd for the Windows Vista themes (see omarchy/vista/bin/
+// vista-mode). Lines 8-END are /usr/share/omarchy/shell/plugins/osd/Osd.qml
+// (omarchy.osd 4.6.0, sha256 ab4958ee4252dd98c9b698a7507d844bcbb3cf46b7e7ebc7f4df90ab9130d4a1,
+// all 204 lines) with the stock BorderSurface card swapped for a Vista flyout and
+// tooltip; every hunk is marked "Vista:". OsdModel.js is a 4.6.0 verbatim copy.
+// Re-diff against a newer Omarchy: diff <(sed -n '8,$p' Osd.qml) <stock>
+// (only the vista/qml import, the Vista block before OverlayWindow and the card differ).
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "OsdModel.js" as OsdModel
-import "../../vista/qml"
+import "../../vista/qml"  // Vista: VistaScheme, VistaArt
 
 Item {
   id: root
@@ -126,15 +132,12 @@ Item {
   }
 
   // ============================================================ Vista OSD
-  // ocko.vista-osd: everything above is omarchy.osd 4.5.0 unchanged (payload
-  // parsing, timers, IPC). The card is a small Vista tray popup above the
-  // notification area: a raised Btnface panel with the shell32 Sounds or
-  // Display icon, a Tahoma label, and the scheme's own progress bar
-  // (Progress.Bar track + Progress.Chunk, 6 px chunks 2 px apart). Messages
-  // without a value show as a plain Vista tooltip.
+  // Vista: everything above is omarchy.osd 4.6.0 unchanged (payload parsing,
+  // timers, IPC). The card is a small Vista flyout above the notification
+  // area (below); messages without a value show as a plain Vista tooltip.
   property var shell: null
   // Vista: the bar's thickness on the screen the OSD opened on (notch-aware
-  // barSizeFor, as 4.5 KeyboardPanel/PopupCard read it), else barSize.
+  // barSizeFor, as stock KeyboardPanel/PopupCard read it), else barSize.
   readonly property int barClearance: {
     var b = shell ? shell.bar : null
     if (!b || b.barHidden) return Style.space(30)
@@ -163,13 +166,13 @@ Item {
 
     function s(n) { return Style.space(n) }
 
-    // Progress card: Vista had no OSD, so this is kept quiet: a white flyout
+    // Vista: progress card. Vista had no OSD, so this is kept quiet: a white flyout
     // card (1 px #A0A0A0 edge, 4 px corners) with the device's own Vista icon
     // (SndVolSSO speaker, explorer's monitor) and the continuous Aero progress
     // bar (Progress BAR 9,9,7,6 + FILL 25,25,7,6, both stretched).
     Rectangle {
       id: card
-      visible: root.hasProgress
+      visible: root.hasProgress  // Vista: progress flyout; the tooltip below takes the rest
       anchors.right: parent.right
       anchors.bottom: parent.bottom
       anchors.rightMargin: panel.s(8)
@@ -233,7 +236,7 @@ Item {
       }
     }
 
-    // Value-less messages (layout, power, media): a Vista tooltip (Tooltip
+    // Vista: value-less messages (layout, power, media): a Vista tooltip (Tooltip
     // STANDARD: white to #E4E5F0, 1 px #767676, 2 px corners).
     Rectangle {
       visible: !root.hasProgress && root.message !== ""

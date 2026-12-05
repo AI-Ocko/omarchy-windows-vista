@@ -15,7 +15,7 @@ import "../../vista/qml"
 // without the password. Falls back to the stock LockView without the art.
 // Vista: the background is always the theme's own logon still (bg-WxH.jpg), never
 // current/background, so a video wallpaper can never reach an Image here; the
-// stock fallback shows 4.5's poster still (videoPosterPath) for a video.
+// stock fallback shows the stock poster still (videoPosterPath) for a video.
 Item {
   id: root
 
@@ -25,6 +25,10 @@ Item {
   property string videoPosterPath: ""
   property bool fingerprintUnavailable: false
   property int backgroundVersion: 0
+  // Vista: 4.6.0 inputs (Service.qml binds both); unused by the Vista logon art,
+  // passed to the stock fallback. Defaults as stock LockView.
+  property string backgroundVersionPrefix: "v"
+  property size wallpaperDecodeSize: Qt.size(0, 0)
   property bool fingerprintConfigured: false
   property bool authenticatingPassword: false
   property string failureMessage: ""
@@ -165,6 +169,8 @@ Item {
       backgroundPath: root.backgroundPath
       videoPosterPath: root.videoPosterPath
       backgroundVersion: root.backgroundVersion
+      backgroundVersionPrefix: root.backgroundVersionPrefix
+      wallpaperDecodeSize: root.wallpaperDecodeSize
       fingerprintConfigured: root.fingerprintConfigured
       fingerprintUnavailable: root.fingerprintUnavailable
       authenticatingPassword: root.authenticatingPassword
