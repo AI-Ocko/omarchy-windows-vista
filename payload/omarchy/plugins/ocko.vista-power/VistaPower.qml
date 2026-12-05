@@ -11,9 +11,13 @@ import "../../vista/qml"
 // link area with "Adjust screen brightness" (the monitor flyout) and "More
 // power options" (Omarchy's system menu). White Flyout window, #F0F0F0
 // link area, FlyoutStyle text (Segoe UI 9 pt; links #0066CC).
-// `host` is duck-typed (Panel.qml, or the harness's mock): discharging,
-// profiles, activeProfile, vistaBatteryFrame, vistaTooltip,
-// setProfile(), close().
+// Below the plans, where stock offers a charge limit (omarchy-battery-limit),
+// a check box for it and, while it is on, one for a one-time top-up.
+// `host` is duck-typed (Panel.qml): discharging, profiles, activeProfile,
+// vistaBatteryFrame, vistaTooltip, chargeLimitSupported, chargeLimitEnabled,
+// chargeLimitLabel, showTopUpButton, toppingUpOnce, chargeLimitError,
+// cursorActive, focusRow, setProfile(), toggleChargeLimit(),
+// toggleTopUpOnce(), close().
 Rectangle {
   id: flyout
 
@@ -127,6 +131,37 @@ Rectangle {
             onClicked: flyout.host.setProfile(plan.modelData)
           }
         }
+      }
+    }
+
+    // Stock's charge limit, as check boxes.
+    Column {
+      x: flyout.s(14)
+      width: body.width - flyout.s(28)
+      spacing: flyout.s(6)
+      visible: flyout.host.chargeLimitSupported
+      Rectangle { width: parent.width; height: 1; color: "#E3E3E3" }
+      VistaCheckBox {
+        text: flyout.host.chargeLimitLabel
+        checked: flyout.host.chargeLimitEnabled
+        focused: flyout.host.cursorActive && flyout.host.focusRow === "limit"
+        onToggled: flyout.host.toggleChargeLimit()
+      }
+      VistaCheckBox {
+        visible: flyout.host.showTopUpButton
+        text: I18n.t("power.topUpOnce")
+        checked: flyout.host.toppingUpOnce
+        focused: flyout.host.cursorActive && flyout.host.focusRow === "topup"
+        onToggled: flyout.host.toggleTopUpOnce()
+      }
+      Text {
+        visible: flyout.host.chargeLimitError !== ""
+        width: parent.width
+        text: flyout.host.chargeLimitError
+        wrapMode: Text.Wrap
+        color: "#CC0000"
+        font.family: "Segoe UI"
+        font.pixelSize: flyout.s(12)
       }
     }
   }

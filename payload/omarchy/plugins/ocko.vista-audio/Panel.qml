@@ -1,10 +1,10 @@
 // ocko.vista-audio: omarchy.audio for the Vista notification area (Windows Vista theme
-// only; see omarchy/vista/bin/vista-mode). Lines 9-780 are the logic of
-// /usr/share/omarchy/shell/plugins/panels/audio/Panel.qml (omarchy.audio 4.5.0,
-// sha256 f75564d2a8be05a18d832be926747b298401748d6e976a0c39f9053456439d09,
-// lines 1-756), with each change marked "Vista:". The card below that is rebuilt
+// only; see omarchy/vista/bin/vista-mode). Lines 9-759 are the logic of
+// /usr/share/omarchy/shell/plugins/panels/audio/Panel.qml (omarchy.audio 4.6.0,
+// sha256 3bb0136816b7e5fde816995d7f283876aaac5fbe0ffae9036c71ea11d8b7d331,
+// lines 1-735), with each change marked "Vista:". The card below that is rebuilt
 // as sndvol32's flyout, context menu, mixer and Properties. Re-diff the logic
-// against a newer Omarchy: diff <(sed -n 9,780p Panel.qml) <(sed -n 1,756p <stock>)
+// against a newer Omarchy: diff <(sed -n 9,759p Panel.qml) <(sed -n 1,735p <stock>)
 
 import QtQuick
 import QtQuick.Controls
@@ -81,7 +81,6 @@ Panel {
   }
 
   property var sinkAvailability: ({})
-  property bool sinkAvailabilityLoaded: false
   property var sourceAvailability: ({})
 
   // Identify true playback streams without reading node.properties here:
@@ -102,19 +101,8 @@ Panel {
   property var cachedAudioSinks: []
   property var cachedAudioSources: []
 
-  readonly property var rawAudioSinks: {
-    var list = []
-    for (var i = 0; i < candidateSinks.length; i++)
-      if (sinkAvailable(candidateSinks[i])) list.push(candidateSinks[i])
-    if (sink && list.indexOf(sink) < 0) list.unshift(sink)
-    return list
-  }
-
-  readonly property var rawAudioSources: {
-    var list = candidateSources.slice()
-    if (source && list.indexOf(source) < 0) list.unshift(source)
-    return list
-  }
+  readonly property var rawAudioSinks: Model.availableDevices(candidateSinks, sinkAvailability, sink)
+  readonly property var rawAudioSources: Model.availableDevices(candidateSources, sourceAvailability, source)
 
   readonly property var audioSinks: rawAudioSinks.length > 0 ? rawAudioSinks : cachedAudioSinks
   readonly property var audioSources: rawAudioSources.length > 0 ? rawAudioSources : cachedAudioSources
@@ -185,10 +173,12 @@ Panel {
 
   function resolveVolumeSink() {
     volumeSinkGeneration++
-    // A hardware output is its own volume sink, as omarchy-audio-output-sink
-    // reports without looking further, so only a DSP sink needs the script.
-    if (sink && String(sink.name).indexOf("alsa_output.") === 0) {
-      volumeSinkName = String(sink.name)
+    // A hardware output (ALSA or Bluetooth) is its own volume sink, as
+    // omarchy-audio-output-sink reports without looking further, so only a DSP
+    // sink needs the script.
+    var name = sink ? String(sink.name) : ""
+    if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) {
+      volumeSinkName = name
       return
     }
     if (volumeSinkProc.running) {
@@ -503,9 +493,8 @@ Panel {
     return inputMuted ? "󰍭" : "󰍬"
   }
 
-  // Playful mood-name for a given output volume. Mirrors the brightness
-  // panel's brightnessName ladder; bands are wide enough that small
-  // tweaks don't rename the room you're in.
+  // Playful mood-name for a given output volume; bands are wide enough
+  // that small tweaks don't rename the room you're in.
   function outputVolumeName(volume, muted) {
     return Model.outputVolumeName(volume, muted, Commons.I18n.t)
   }
@@ -580,16 +569,6 @@ Panel {
     }
   }
 
-  function sinkAvailable(node) {
-    if (!node || !node.name || !sinkAvailabilityLoaded) return true
-    var name = String(node.name)
-    return sinkAvailability[name] !== false
-  }
-
-  function updateSinkAvailability(raw) {
-    sinkAvailability = Model.parseSinkAvailability(raw)
-    sinkAvailabilityLoaded = true
-  }
 
   function friendlyDeviceLabel(text) {
     return Model.friendlyDeviceLabel(text)
@@ -687,7 +666,7 @@ Panel {
     command: ["omarchy-audio-sink-availability"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.updateSinkAvailability(text)
+      onStreamFinished: root.sinkAvailability = Model.parseSinkAvailability(text)
     }
   }
 
@@ -755,7 +734,7 @@ Panel {
     // Vista: right-click is sndvol's context menu (mute-all moved to the mixer's
     // master column); a double-click opens the mixer, a click the flyout.
     onPressed: function(b) {
-      if (b === Qt.RightButton) { root.menuOpen = !root.menuOpen; return }
+      if (b === Qt.RightButton) { root.menuOpen = !root.menuOpen; return }  // Vista
       if (b === Qt.LeftButton) {
         var now = Date.now()
         if (now - root.lastLeftPress < Qt.styleHints.mouseDoubleClickInterval) {
@@ -908,7 +887,7 @@ Panel {
   }
 
   // ---- mixer columns ------------------------------------------------------
-  // Vista: 4.5.0's display lists hold {id,name} rows, not nodes; resolve each
+  // Vista: stock's display lists hold {id,name} rows, not nodes; resolve each
   // through stock nodeFor() and drop rows whose node is gone. Our Repeaters
   // count ints, so no QObject ever becomes a Repeater model.
   function vistaNodes(rows) {
@@ -967,7 +946,7 @@ Panel {
     return vistaLabel(col.node, mixerSinkNodes.concat(mixerSourceNodes))
   }
 
-  // Vista: the input column goes through 4.5.0's input API (inputVolume,
+  // Vista: the input column goes through stock's input API (inputVolume,
   // setInputVolume, inputMuted, toggleInputMute), which also drives an untyped
   // (virtual) source over wpctl; that node has no .audio of its own.
   function columnEnabled(col) {
@@ -1066,7 +1045,7 @@ Panel {
   }
 
   // ---- Properties ---------------------------------------------------------
-  // Vista: nodes resolved from 4.5.0's {id,name} rows (see mixerSinkNodes).
+  // Vista: nodes resolved from stock's {id,name} rows (see mixerSinkNodes).
   readonly property var propsDevices: propsMode === "playback" ? mixerSinkNodes : mixerSourceNodes
 
   function openProps() {
@@ -1212,7 +1191,7 @@ Panel {
       thumbStyle: "both"
       tickCount: 11
       to: col.info && col.info.kind === "stream" ? 1.5 : 1
-      enabled: root.columnEnabled(col.info)  // Vista: 4.5.0 input API
+      enabled: root.columnEnabled(col.info)  // Vista: stock input API
       focused: root.mixerFocus === col.colIndex && !root.propsOpen
       value: root.columnLevel(col.info)
       onMoved: function(v) { root.setColumnLevel(col.info, v); root.mixerFocus = col.colIndex }
@@ -1234,7 +1213,7 @@ Panel {
         id: muteMouse
         anchors.fill: parent
         hoverEnabled: true
-        enabled: col.master ? root.hasOutput : root.columnEnabled(col.info)  // Vista: 4.5.0 input API
+        enabled: col.master ? root.hasOutput : root.columnEnabled(col.info)  // Vista: stock input API
         onClicked: {
           if (col.master) root.toggleOutputMute()
           else root.toggleColumnMute(col.info)

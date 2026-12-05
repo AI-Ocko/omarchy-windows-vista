@@ -1,18 +1,18 @@
 // ocko.vista-clock: omarchy.clock's calendar for the Vista notification area (Windows
-// Vista theme only; see omarchy/vista/bin/vista-mode). Lines 9-261 are the logic of
-// /usr/share/omarchy/shell/plugins/panels/clock/Panel.qml (Omarchy 4.5.0,
-// sha256 9eed7b315a07c61aeb57aa9ed7ae27b126eea91ecc66af0b5f49ce792ef56b7c,
-// lines 1-251), with each change marked "Vista:". The card below that is
-// Vista's clock flyout (timedate.cpl UIFILE 305).
-// Re-diff the logic against a newer Omarchy: diff <(sed -n 9,261p Panel.qml) <(sed -n 1,251p <stock>)
+// Vista theme only; see omarchy/vista/bin/vista-mode). Lines 9-253 are the logic of
+// /usr/share/omarchy/shell/plugins/panels/clock/Panel.qml (omarchy.clock 4.6.0,
+// sha256 82f2f1ac8a6f5d7f05392b108f202c47fe4bdf83544ae86a1c48628bc23a694d,
+// lines 1-242) verbatim plus three import lines marked "Vista:". The card below
+// that is Vista's clock flyout (timedate.cpl UIFILE 305).
+// Re-diff the logic against a newer Omarchy: diff <(sed -n 9,253p Panel.qml) <(sed -n 1,242p <stock>)
 
 import QtQuick
-import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
-import Quickshell.Io  // Vista: timedatectl
+import Quickshell  // Vista: Quickshell.env, SystemClock (4.6 stock dropped it)
+import Quickshell.Io  // Vista: omarchy-menu-timezone
 import "../../vista/qml"  // Vista
 
 // The clock's calendar popup: a month grid with ISO week numbers, built to
@@ -50,6 +50,9 @@ Panel {
   // a read-out, not a picker, so there is no per-day cursor to keep in sync.
   property int viewYear: today.getFullYear()
   property int viewMonth: today.getMonth()
+  // A wheel notch steps one month, and a touchpad adds up its smaller deltas
+  // until they make a notch's worth.
+  property real wheelAccumulator: 0
 
   // Local noon, so a first of the month with no midnight (Havana, April 2012)
   // still names its own month; UTC would name the previous one west of Greenwich.
@@ -105,18 +108,9 @@ Panel {
   function open() {
     refresh()
     root.controller.show()
-    // Set after showing, not before: showing hands the popout coordinator
-    // over, which closes whichever panel was open, and that close clears the
-    // shared flag. Deferring means the panel taking over always wins, while
-    // a handoff to a panel that does not manage the flag still leaves it
-    // cleared rather than stuck on.
-    Qt.callLater(function() {
-      if (root.opened) setCenterHoverRevealSuppressed(true)
-    })
   }
 
   function close() {
-    setCenterHoverRevealSuppressed(false)
     // Dismissing the panel mid-edit would otherwise leave the inputs up,
     // waiting behind a closed popup for the next time it opens.
     if (root.editingLife) root.cancelEditingLife()
@@ -134,18 +128,16 @@ Panel {
     return false
   }
 
-  // Summoning by hotkey moves no pointer, so a hover the bar was still
-  // holding must not keep the center indicators revealed behind the panel.
-  function setCenterHoverRevealSuppressed(value) {
-    if (root.bar && typeof root.bar.setCenterHoverRevealSuppressed === "function")
-      root.bar.setCenterHoverRevealSuppressed(value)
-    else if (root.bar && "centerHoverRevealSuppressed" in root.bar)
-      root.bar.centerHoverRevealSuppressed = value
-  }
-
   function refresh() {
     root.today = new Date()
     root.goToToday()
+  }
+
+  // The same catch-up for the calendar's own clock, which is how today moves
+  // after a sleep that crossed midnight. Its onDateChanged keeps a browsed
+  // month, where refresh() would send it back to today.
+  function resync() {
+    clock.resync()
   }
 
   function goToToday() {
@@ -276,7 +268,7 @@ Panel {
   readonly property string mcArt: "file://" + Quickshell.env("HOME") + "/.config/omarchy/vista/assets/graphics/aero/parts/MonthCal/"
 
   // Vista: the card behind the content is the first ancestor with a radius
-  // (content -> Loader -> contentHolder -> card in 4.5).
+  // (content -> Loader -> contentHolder -> card in 4.6).
   function vistaBareCard(item) {
     var card = item ? item.parent : null
     while (card && !("radius" in card)) card = card.parent
@@ -333,7 +325,7 @@ Panel {
     open: root.opened
     // Vista: over the clock, not centred on the bar
     centerOnBar: false
-    // Vista: the flyout is the panel's lazy `content` (4.5 KeyboardPanel), so
+    // Vista: the flyout is the panel's lazy `content` (4.6 KeyboardPanel), so
     // stock's code that reaches the card through panel.loadedContent (focus
     // after editing, the life fields) finds it as it finds the stock card.
     focusTarget: panel.loadedContent
@@ -376,8 +368,13 @@ Panel {
         border.color: "#7A7A7A"
         radius: root.s(3)
 
+        // 4.6's month wheel (Util.wheelSteps with the logic's accumulator)
         WheelHandler {
-          onWheel: function(event) { root.moveMonth(event.angleDelta.y > 0 ? -1 : 1) }
+          onWheel: function(event) {
+            var wheel = Util.wheelSteps(root.wheelAccumulator, event.angleDelta.y)
+            root.wheelAccumulator = wheel.remainder
+            if (wheel.steps !== 0) root.moveMonth(-wheel.steps)
+          }
         }
 
         Column {

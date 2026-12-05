@@ -1,13 +1,11 @@
 // ocko.vista-clock: omarchy.clock's bar label for the Vista notification area
 // (Windows Vista theme only; see omarchy/vista/bin/vista-mode). Copied unchanged from
-// /usr/share/omarchy/shell/plugins/panels/clock/BarWidget.qml, Omarchy 4.5.0,
-// sha256 e73f7a17f74ade40711dffa8262c1773b7bf74fd65a3047011317f588af9f3f6; it loads this
-// directory's Panel.qml, the Vista Date and Time Properties.
+// /usr/share/omarchy/shell/plugins/panels/clock/BarWidget.qml, omarchy.clock 4.6.0,
+// sha256 2dad880fdad722508750f20fd36e19ca8111475b5e6c4cf41bbb740dff14aebf, lines 1-205;
+// it loads this directory's Panel.qml, the Vista Date and Time Properties.
 // Re-diff against a newer Omarchy: diff <(tail -n +8 BarWidget.qml) <stock file>
 
 import QtQuick
-import Quickshell
-import Quickshell.Io
 import qs.Commons
 import qs.Ui
 import "Model.js" as Model
@@ -45,6 +43,16 @@ BarWidget {
   function refresh() {
     displayDate = new Date()
     if (panelLoader.item && panelLoader.item.refresh) panelLoader.item.refresh()
+  }
+
+  // The timer stops during suspend, so after a wake the label kept the time
+  // from before it for up to a minute. Resyncing re-reads the time and arms
+  // its next tick from now, and onDateChanged below puts the result on the
+  // label. Unlike refresh() this leaves a month the user is browsing in the
+  // calendar where it is.
+  function resync() {
+    clock.resync()
+    if (panelLoader.item && panelLoader.item.resync) panelLoader.item.resync()
   }
 
   function cycleFormat() {
@@ -149,6 +157,7 @@ BarWidget {
     target: "omarchy.clock"
 
     function refresh(): void { root.broadcast("refresh") }
+    function resync(): void { root.broadcast("resync") }
     function cycleFormat(): void { root.cycleFormat() }
     function toggleWeekStart(): void { root.toggleWeekStart() }
     function open(): void { root.open() }

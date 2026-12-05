@@ -1,11 +1,11 @@
 import QtQuick
 import qs.Commons
 import "../../vista/qml"
+import "Model.js" as Model
 
 // Vista's Display Settings (Monitor tab) over the stock monitor panel's
-// model. `host` is the panel (ocko.vista-monitor Panel.qml) or, for the
-// screenshot harness, a mock with the same members; nothing here runs a
-// command itself.
+// per-display model (omarchy.monitor 4.6). `host` is the panel
+// (ocko.vista-monitor Panel.qml); nothing here runs a command itself.
 //
 // Geometry is themeui.dll's own templates (Vista SP3), converted from dialog
 // units at Tahoma 8 / 96 dpi (1 DLU = 1.5 px across, 13/8 px down):
@@ -14,36 +14,27 @@ import "../../vista/qml"
 //         Identify / Troubleshoot / Advanced), 252 x 218
 //   1007  Settings with one monitor (the monitor bitmap, 126, instead)
 //   1014  the "Font size" group (237 x 30), for stock's text size
-// Screen resolution's Less/More trackbar holds brightness, Color quality's
-// combo holds scale; neither has an Vista control of its own.
+// Screen resolution's Less/More trackbar holds the shown display's
+// brightness, Color quality's combo its scale; a second row of groups holds
+// its resolution and refresh rate (Vista kept the rate under Advanced).
+// Extend, unchecked, is stock's Mirror.
 //
-// host reads:  displays, enabledDisplayCount, brightnessAvailable,
-//   brightnessPercent, scaleValues, focusedMonitor, internalMonitor,
-//   externalMonitor, mirrorEnabled, textSizeStops, focusSection,
-//   selectedIndex, cursorActive
-// host calls:  brightnessName, previewBrightness, vistaBrightnessReleased,
-//   effectiveScale, activeScaleIndex, setScale, currentTextIndex,
-//   adjustTextSize, toggleDisplay, close
+// host reads:  segments, current, currentIndex, currentBrightness,
+//   shownRects, mirrorAvailable, mirrorEnabled, textSizeStops,
+//   focusSection, selectedIndex, cursorActive
+// host calls:  selectDisplay, previewBrightness, vistaBrightnessReleased,
+//   setScale, setResolution, setMirror, currentTextIndex, adjustTextSize,
+//   close
 VistaPropertySheet {
   id: sheet
 
   required property var host
 
-  readonly property var displays: host.displays || []
-  readonly property bool multi: displays.length > 1
-  readonly property int focusedIndex: {
-    for (var i = 0; i < displays.length; i++) if (displays[i] && displays[i].focused) return i
-    return 0
-  }
-  // The display the combo, the arrangement and Extend act on: the keyboard
-  // cursor's row while it is in the displays, else the last one clicked,
-  // else the focused one.
-  property int picked: -1
-  readonly property bool monitorsCursor: host.cursorActive && host.focusSection === "monitors"
-  readonly property int sel: monitorsCursor ? host.selectedIndex
-                             : picked >= 0 && picked < displays.length ? picked : focusedIndex
-  readonly property var selDisplay: sel >= 0 && sel < displays.length ? displays[sel] : null
-  readonly property bool selCanToggle: !!selDisplay && (!selDisplay.enabled || host.enabledDisplayCount > 1)
+  readonly property var segments: host.segments || []
+  readonly property bool multi: segments.length > 1
+  readonly property var cur: host.current
+  readonly property int sel: host.currentIndex
+  readonly property bool brightnessAvailable: host.currentBrightness >= 0
 
   function du(x) { return Style.space(Math.round(x * 1.5)) }
   function dv(y) { return Style.space(Math.round(y * 13 / 8)) }
@@ -51,10 +42,23 @@ VistaPropertySheet {
   function displayLabel(d, i) {
     if (!d) return ""
     var s = (i + 1) + ". " + d.name
-    if (d.name === host.internalMonitor) s += " (built-in)"
-    if (host.mirrorEnabled && d.name === host.externalMonitor) s += " (mirrored)"
+    if (d.builtIn) s += " (built-in)"
     if (d.width > 0 && d.height > 0) s += " on " + d.width + " x " + d.height
     return s
+  }
+
+  function segmentIndex(name) {
+    for (var i = 0; i < segments.length; i++) if (segments[i].name === name) return i
+    return -1
+  }
+
+  function pixels(resolution) {
+    var m = /^(\d+)x(\d+)$/.exec(String(resolution))
+    return m ? m[1] + " by " + m[2] + " pixels" : String(resolution)
+  }
+
+  function cursorHere(section) {
+    return host.cursorActive && host.focusSection === section
   }
 
   function cursorTo(section, index) {
@@ -64,23 +68,26 @@ VistaPropertySheet {
   }
 
   function pick(i) {
-    picked = i
-    cursorTo("monitors", i)
+    if (i < 0 || i >= segments.length) return
+    host.selectDisplay(segments[i].name)
+    cursorTo("displays", i)
   }
 
   // Esc closes an open drop list first; true when it did.
   function dismiss() {
-    var combos = [displayCombo, scaleCombo, textCombo]
+    var combos = [displayCombo, scaleCombo, resCombo, rateCombo, textCombo]
     for (var i = 0; i < combos.length; i++) if (combos[i].open) { combos[i].open = false; return true }
     return false
   }
 
-  // Template y positions (DLU); the text-size group is inserted under the
-  // two groups and pushes Extend and the buttons down by 33.
+  // Template y positions (DLU). The resolution / refresh row and the
+  // text-size group are inserted under the two groups and push Extend and
+  // the buttons down.
   readonly property int groupsY: multi ? 128 : 151
-  readonly property int textY: groupsY + 46
+  readonly property int modeY: groupsY + 46
+  readonly property int textY: modeY + 33
   readonly property int extendY: textY + 33
-  readonly property int buttonsY: multi ? extendY + 17 : textY + 35
+  readonly property int buttonsY: host.mirrorAvailable ? extendY + 17 : textY + 35
 
   title: "Display Settings"
   titleIcon: VistaScheme.graphics + "/desk/16/100.png"
@@ -94,13 +101,13 @@ VistaPropertySheet {
   onButtonClicked: host.close()
 
   // One monitor in the arrangement: the desktop colour with its number,
-  // Vista's selection frame round the picked one, grey when switched off.
+  // Vista's selection frame round the shown one.
   component MonitorBox: Rectangle {
     id: box
     required property var display
     required property int index
     readonly property bool picked: index === sheet.sel
-    color: display.enabled ? "#3A6EA5" : VistaScheme.sc.face
+    color: "#3A6EA5"
     border.width: 1
     border.color: "#000000"
     Rectangle {
@@ -120,12 +127,11 @@ VistaPropertySheet {
       font.family: "Segoe UI"
       font.bold: true
       font.pixelSize: Math.min(box.height * 0.6, Style.space(28))
-      visible: box.display.enabled
     }
     Text {
       anchors.centerIn: parent
       text: box.index + 1
-      color: box.display.enabled ? "#FFFFFF" : VistaScheme.sc.gray
+      color: "#FFFFFF"
       font.family: "Segoe UI"
       font.bold: true
       font.pixelSize: Math.min(box.height * 0.6, Style.space(28))
@@ -167,41 +173,52 @@ VistaPropertySheet {
       border.width: 1
       border.color: "#000000"
 
-      // Side by side in output order, scaled so the row fits, bottoms
-      // aligned (Hyprland's own layout positions aren't in stock's model).
-      readonly property real gap: Style.space(6)
-      readonly property real totalW: {
-        var t = 0
-        for (var i = 0; i < sheet.displays.length; i++) t += Math.max(1, sheet.displays[i].width || 1920)
-        return t
+      // Stock's layout (logical rects, a placed one held until the next
+      // read), scaled to fit and centred.
+      readonly property var rects: sheet.host.shownRects || []
+      readonly property var bounds: {
+        var b = { x: 0, y: 0, r: 1, b: 1 }
+        for (var i = 0; i < rects.length; i++) {
+          var r = rects[i]
+          if (i === 0 || r.x < b.x) b.x = r.x
+          if (i === 0 || r.y < b.y) b.y = r.y
+          if (i === 0 || r.x + r.w > b.r) b.r = r.x + r.w
+          if (i === 0 || r.y + r.h > b.b) b.b = r.y + r.h
+        }
+        return b
       }
-      readonly property real maxH: {
-        var m = 1
-        for (var i = 0; i < sheet.displays.length; i++) m = Math.max(m, sheet.displays[i].height || 1080)
-        return m
-      }
-      readonly property real k: Math.min((width - Style.space(24) - gap * Math.max(0, sheet.displays.length - 1)) / totalW,
-                                         (height - Style.space(20)) / maxH)
+      readonly property real k: Math.min((width - Style.space(24)) / Math.max(1, bounds.r - bounds.x),
+                                         (height - Style.space(20)) / Math.max(1, bounds.b - bounds.y))
+      readonly property real offX: (width - (bounds.r - bounds.x) * k) / 2
+      readonly property real offY: (height - (bounds.b - bounds.y) * k) / 2
 
-      Row {
-        anchors.centerIn: parent
-        spacing: arrangement.gap
-        Repeater {
-          model: sheet.displays.length
-          Item {
-            required property int index
-            readonly property var d: sheet.displays[index]
-            width: Math.round((d.width || 1920) * arrangement.k)
-            height: Math.round(arrangement.maxH * arrangement.k)
-            MonitorBox {
-              display: parent.d
-              index: parent.index
-              anchors.bottom: parent.bottom
-              width: parent.width
-              height: Math.round((parent.d.height || 1080) * arrangement.k)
-            }
+      Repeater {
+        model: arrangement.rects
+        Item {
+          id: slot
+          required property var modelData
+          readonly property int seg: sheet.segmentIndex(modelData.name)
+          x: arrangement.offX + (modelData.x - arrangement.bounds.x) * arrangement.k + Style.space(1)
+          y: arrangement.offY + (modelData.y - arrangement.bounds.y) * arrangement.k + Style.space(1)
+          width: Math.max(4, modelData.w * arrangement.k - Style.space(2))
+          height: Math.max(4, modelData.h * arrangement.k - Style.space(2))
+          MonitorBox {
+            anchors.fill: parent
+            index: slot.seg
+            display: sheet.segments[slot.seg] || ({ name: slot.modelData.name })
           }
         }
+      }
+
+      // Stock's "layout" stop: ctrl+arrows place the shown display.
+      Rectangle {
+        anchors.fill: parent
+        anchors.margins: Style.space(2)
+        visible: sheet.cursorHere("layout")
+        color: "transparent"
+        border.width: 1
+        border.color: "#000000"
+        opacity: 0.45
       }
     }
 
@@ -209,7 +226,7 @@ VistaPropertySheet {
     // with its number, in the screen's proportions.
     Rectangle {
       visible: !sheet.multi
-      readonly property var d: sheet.displays[0] || ({})
+      readonly property var d: sheet.cur || ({})
       readonly property real aspect: (d.width || 16) / Math.max(1, d.height || 9)
       height: sheet.dv(80)
       width: Math.min(sheet.du(150), height * aspect)
@@ -245,7 +262,7 @@ VistaPropertySheet {
       width: sheet.du(238)
       elide: Text.ElideRight
       textFormat: Text.PlainText
-      text: sheet.displays.length ? sheet.displayLabel(sheet.displays[0], 0) : "(no display)"
+      text: sheet.cur ? sheet.displayLabel(sheet.cur, 0) : "(no display)"
     }
 
     // ---- Screen resolution (1818) holds brightness ---------------------
@@ -255,13 +272,13 @@ VistaPropertySheet {
       width: sheet.du(115)
       height: sheet.dv(43)
       caption: "Brightness"
-      enabled: sheet.host.brightnessAvailable
+      enabled: sheet.brightnessAvailable
     }
     VistaLabel {
       x: sheet.du(13)
       y: sheet.dv(sheet.groupsY + 10) + (sheet.dv(17) - height) / 2
       text: "Less"
-      enabled: sheet.host.brightnessAvailable
+      enabled: sheet.brightnessAvailable
     }
     VistaTrackbar {
       id: brightTrack
@@ -274,12 +291,13 @@ VistaPropertySheet {
       stepSize: 1
       pageSize: 10
       tickCount: 11
-      enabled: sheet.host.brightnessAvailable
-      focused: sheet.host.cursorActive && sheet.host.focusSection === "brightness"
-      value: sheet.host.brightnessPercent
+      enabled: sheet.brightnessAvailable
+      focused: sheet.cursorHere("brightness")
+      value: Math.max(1, sheet.host.currentBrightness)
       onMoved: function(v) {
+        if (!sheet.cur) return
         sheet.cursorTo("brightness", -1)
-        sheet.host.previewBrightness(v)
+        sheet.host.previewBrightness(sheet.cur.name, v)
       }
       onPressedChanged: if (!pressed) sheet.host.vistaBrightnessReleased(dragValue)
     }
@@ -287,19 +305,15 @@ VistaPropertySheet {
       x: sheet.du(97)
       y: sheet.dv(sheet.groupsY + 10) + (sheet.dv(17) - height) / 2
       text: "More"
-      enabled: sheet.host.brightnessAvailable
+      enabled: sheet.brightnessAvailable
     }
     VistaLabel {
       x: sheet.du(14)
       y: sheet.dv(sheet.groupsY + 30)
       width: sheet.du(100)
       horizontalAlignment: Text.AlignHCenter
-      enabled: sheet.host.brightnessAvailable
-      text: {
-        if (!sheet.host.brightnessAvailable) return "Fixed brightness"
-        var p = Math.round(brightTrack.shown)
-        return p + "% (" + sheet.host.brightnessName(p) + ")"
-      }
+      enabled: sheet.brightnessAvailable
+      text: sheet.brightnessAvailable ? Math.round(brightTrack.shown) + "%" : "Fixed brightness"
     }
 
     // ---- Color quality (1817) holds scale -------------------------------
@@ -311,14 +325,29 @@ VistaPropertySheet {
       caption: "Scale"
     }
     VistaLabel {
-      // stock names the monitor only when more than one is in play
-      visible: sheet.host.focusedMonitor !== "" && sheet.host.enabledDisplayCount > 1
+      visible: sheet.multi && !!sheet.cur
       x: sheet.du(135)
       y: sheet.dv(sheet.groupsY + 28)
       width: sheet.du(103)
       horizontalAlignment: Text.AlignHCenter
       textFormat: Text.PlainText
-      text: "Applies to " + sheet.host.focusedMonitor
+      text: sheet.cur ? "Applies to " + sheet.cur.name : ""
+    }
+
+    // ---- Resolution and refresh rate, stock's option lists --------------
+    VistaGroupBox {
+      x: sheet.du(7)
+      y: sheet.dv(sheet.modeY)
+      width: sheet.du(115)
+      height: sheet.dv(30)
+      caption: "Resolution"
+    }
+    VistaGroupBox {
+      x: sheet.du(129)
+      y: sheet.dv(sheet.modeY)
+      width: sheet.du(116)
+      height: sheet.dv(30)
+      caption: "Refresh rate"
     }
 
     // ---- Font size (1014: 1216) holds text size -------------------------
@@ -337,16 +366,15 @@ VistaPropertySheet {
       text: "Shell and GTK"
     }
 
-    // ---- Extend (1008: 1805) toggles the picked display -----------------
+    // ---- Extend (1008: 1805): unchecked is stock's Mirror ---------------
     VistaCheckBox {
-      visible: sheet.multi
+      visible: sheet.host.mirrorAvailable
       x: sheet.du(7)
       y: sheet.dv(sheet.extendY)
       text: "<u>E</u>xtend my desktop onto this monitor."
-      enabled: sheet.selCanToggle
-      checked: !!sheet.selDisplay && sheet.selDisplay.enabled
-      focused: sheet.monitorsCursor
-      onToggled: if (sheet.selDisplay) sheet.host.toggleDisplay(sheet.selDisplay.name, sheet.selDisplay.enabled)
+      checked: !sheet.host.mirrorEnabled
+      focused: sheet.cursorHere("mirror")
+      onToggled: sheet.host.setMirror(!sheet.host.mirrorEnabled)
     }
 
     // ---- Identify / Troubleshoot / Advanced: nothing behind them here ---
@@ -359,7 +387,10 @@ VistaPropertySheet {
       VistaButton { text: "Ad<u>v</u>anced"; enabled: false; width: sheet.du(56) }
     }
 
-    // The drop-down combos last, so an open list sits over everything.
+    // The drop-down combos last, lowest first, so an open list sits over
+    // everything below it. Vista moves a closed list's selection with the
+    // arrows; stock applies the cursor's choice on Enter, so a combo with
+    // the cursor shows the cursor's.
     VistaComboBox {
       id: textCombo
       z: 3
@@ -368,7 +399,7 @@ VistaPropertySheet {
       width: sheet.du(160)
       model: (sheet.host.textSizeStops || []).map(function(px) { return px + " px" })
       currentIndex: sheet.host.currentTextIndex()
-      focused: sheet.host.cursorActive && sheet.host.focusSection === "textsize"
+      focused: sheet.cursorHere("textsize")
       visibleRows: model.length
       onActivated: function(i) {
         sheet.cursorTo("textsize", -1)
@@ -377,32 +408,72 @@ VistaPropertySheet {
       }
     }
     VistaComboBox {
-      id: scaleCombo
+      id: rateCombo
       z: 4
+      x: sheet.du(135)
+      y: sheet.dv(sheet.modeY + 11)
+      width: sheet.du(103)
+      readonly property var rates: sheet.cur ? sheet.cur.refreshes : []
+      enabled: rates.length > 0
+      model: rates.length > 0 ? rates.map(function(r) { return r.label + " Hertz" })
+                              : [sheet.cur ? Math.round(sheet.cur.refreshRate) + " Hertz" : ""]
+      currentIndex: {
+        if (sheet.cursorHere("refresh")) return sheet.host.selectedIndex
+        for (var i = 0; i < rates.length; i++)
+          if (Number(rates[i].label) === Math.round(sheet.cur.refreshRate)) return i
+        return rates.length > 0 ? -1 : 0
+      }
+      focused: sheet.cursorHere("refresh")
+      visibleRows: model.length
+      onActivated: function(i) {
+        sheet.cursorTo("refresh", i)
+        sheet.host.setResolution(sheet.cur.name, sheet.cur.current + "@" + rates[i].rate)
+      }
+    }
+    VistaComboBox {
+      id: resCombo
+      z: 5
+      x: sheet.du(13)
+      y: sheet.dv(sheet.modeY + 11)
+      width: sheet.du(103)
+      readonly property var sizes: sheet.cur ? sheet.cur.resolutions : []
+      enabled: sizes.length > 0
+      model: sizes.length > 0 ? sizes.map(sheet.pixels) : [sheet.cur ? sheet.pixels(sheet.cur.current) : ""]
+      currentIndex: sheet.cursorHere("resolution") ? sheet.host.selectedIndex
+                    : sizes.length > 0 ? sizes.indexOf(sheet.cur.current) : 0
+      focused: sheet.cursorHere("resolution")
+      visibleRows: model.length
+      onActivated: function(i) {
+        sheet.cursorTo("resolution", i)
+        sheet.host.setResolution(sheet.cur.name, sizes[i])
+      }
+    }
+    VistaComboBox {
+      id: scaleCombo
+      z: 6
       x: sheet.du(135)
       y: sheet.dv(sheet.groupsY + 11)
       width: sheet.du(103)
-      readonly property bool cursorHere: sheet.host.cursorActive && sheet.host.focusSection === "scale"
-      model: (sheet.host.scaleValues || []).map(function(v) { return sheet.host.effectiveScale(v) + "x" })
-      // Vista moves a closed list's selection with the arrows; stock applies
-      // the cursor's preset on Enter, so the combo shows the cursor's.
-      currentIndex: cursorHere ? sheet.host.selectedIndex : sheet.host.activeScaleIndex()
-      focused: cursorHere
+      readonly property var scales: sheet.cur ? sheet.cur.scales : []
+      model: scales.map(function(v) { return Model.cleanScale(v, sheet.cur.width, sheet.cur.height) + "x" })
+      currentIndex: sheet.cursorHere("scale") ? sheet.host.selectedIndex : (sheet.cur ? sheet.cur.scaleIndex : -1)
+      focused: sheet.cursorHere("scale")
       visibleRows: model.length
       onActivated: function(i) {
         sheet.cursorTo("scale", i)
-        sheet.host.setScale(sheet.host.scaleValues[i])
+        sheet.host.setScale(sheet.cur.name, scales[i])
       }
     }
     VistaComboBox {
       id: displayCombo
       visible: sheet.multi
-      z: 5
+      z: 7
       x: sheet.du(7)
       y: sheet.dv(111)
       width: sheet.du(238)
-      model: sheet.displays.map(function(d, i) { return sheet.displayLabel(d, i) })
+      model: sheet.segments.map(function(d, i) { return sheet.displayLabel(d, i) })
       currentIndex: sheet.sel
+      focused: sheet.cursorHere("displays")
       visibleRows: model.length
       onActivated: function(i) { sheet.pick(i) }
     }

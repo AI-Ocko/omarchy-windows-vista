@@ -377,7 +377,7 @@ Item {
         enabled: false
         checked: true
       }
-      // Stock's power switch: omarchy-bluetooth-power (rfkill), b, and the
+      // Stock's power switch: omarchy-bluetooth on/off (rfkill), b, and the
       // tray icon's right-click. The keyboard's "header" stop lands here.
       VistaCheckBox {
         id: radioBox

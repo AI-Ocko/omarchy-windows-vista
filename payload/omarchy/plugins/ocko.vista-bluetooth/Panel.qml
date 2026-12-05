@@ -1,16 +1,15 @@
 // ocko.vista-bluetooth: omarchy.bluetooth for the Vista notification area (Windows
-// Vista theme only; see omarchy/vista/bin/vista-mode). Lines 10-671 are
-// /usr/share/omarchy/shell/plugins/panels/bluetooth/Panel.qml (Omarchy 4.5.0,
-// sha256 1e03d3ae942f4fe095a57252d1f8253a4de269428bc5444b75ac30da84e1b269,
-// lines 1-661), with three lines marked "Vista:" (the phrase fade's target).
+// Vista theme only; see omarchy/vista/bin/vista-mode). Lines 10-673 are
+// /usr/share/omarchy/shell/plugins/panels/bluetooth/Panel.qml (omarchy.bluetooth 4.6.0,
+// sha256 0759e84f856b11ea77cda83f67f5f6789d5b82ac0dd6a2dc00f156b393c80513,
+// lines 1-663), with three lines marked "Vista:" (the phrase fade's target).
 // The card below that is rebuilt as Vista SP2's "Bluetooth Devices" control
 // panel (VistaBluetooth.qml).
-// Re-diff the logic against a newer Omarchy: diff <(sed -n 10,671p Panel.qml) <(sed -n 1,661p <stock>)
+// Re-diff the logic against a newer Omarchy: diff <(sed -n 10,673p Panel.qml) <(sed -n 1,663p <stock>)
 
 import QtQuick
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Io
 import Quickshell.Bluetooth
 import Quickshell.Services.Pipewire
 import qs.Ui
@@ -27,7 +26,7 @@ Panel {
   manageIpc: false
 
   // Address -> "connecting" | "disconnecting" | "forgetting".
-  // The actual Bluetooth sequencing lives in bin/omarchy-bluetooth-device;
+  // The actual Bluetooth sequencing lives in bin/omarchy-bluetooth;
   // this map only keeps the panel responsive while BlueZ catches up.
   property var pendingActions: ({})
 
@@ -274,7 +273,7 @@ Panel {
   }
 
   function deviceCommand(action, address) {
-    return ["omarchy-bluetooth-device", action, address]
+    return ["omarchy-bluetooth", action, "--", address]
   }
 
   function runDeviceAction(device, action, pending) {
@@ -293,6 +292,8 @@ Panel {
     if (!device || !device.address) return
     if (!device.connected) return
     setPendingAction(device.address, "disconnecting")
+    // Keep the native D-Bus disconnect so devices on a secondary adapter drop
+    // too, alongside the CLI call on the default controller.
     if (device.disconnect) device.disconnect()
     Quickshell.execDetached(deviceCommand("disconnect", device.address))
   }
@@ -407,7 +408,7 @@ Panel {
   }
 
   // 'x' forgets remembered devices. For connected devices this first
-  // disconnects, then removes the BlueZ pairing record via omarchy-bluetooth-device.
+  // disconnects, then removes the BlueZ pairing record via omarchy-bluetooth.
   function deleteSelected() {
     if (focusSection !== "known" && focusSection !== "connected") return
     var dev = deviceAt(focusSection, selectedIndex)
@@ -636,16 +637,17 @@ Panel {
   }
 
   // Not adapter.enabled: that writes BlueZ's Powered, which nothing persists, so
-  // the adapter came back on at the next boot. omarchy-bluetooth-power moves the
-  // rfkill soft block instead, which systemd-rfkill restores across reboots.
-  // Powered still follows the block, so the switch and icon read it as before.
+  // the adapter came back on at the next boot. omarchy-bluetooth delegates power
+  // changes to omarchy-bluetooth-power, moving the rfkill soft block so
+  // systemd-rfkill restores it across reboots. Powered still follows the block,
+  // so the switch and icon read it as before.
   //
   // Asking for a direction rather than a toggle: the helper runs detached and the
   // switch only moves once BlueZ catches up, so a second click inside that window
   // would re-read the old state and undo the first.
   function toggleBluetooth() {
     if (!adapter) return
-    Quickshell.execDetached(["omarchy-bluetooth-power", adapter.enabled ? "off" : "on"])
+    Quickshell.execDetached(["omarchy-bluetooth", adapter.enabled ? "off" : "on"])
   }
 
   ShellIpc {

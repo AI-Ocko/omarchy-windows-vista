@@ -1,14 +1,15 @@
 // ocko.vista-weather: omarchy.weather's detail pop-up for the Vista notification
-// area (Windows Vista theme only; see omarchy/vista/bin/vista-mode). Lines 9-544 are
-// /usr/share/omarchy/shell/plugins/panels/weather/Panel.qml (Omarchy 4.5.0,
-// sha256 55dfe63d84b5421a5e3cad0f619bc3e0a5b3b495a972b44af0fe3a32269ed829,
-// lines 1-536), unchanged. The card below them is rebuilt as an Vista Weather
+// area (Windows Vista theme only; see omarchy/vista/bin/vista-mode). Lines 9-567 are
+// /usr/share/omarchy/shell/plugins/panels/weather/Panel.qml (omarchy.weather 4.6.0,
+// sha256 652b016c40ff1abec5398fa3c4e1c6771b9e2d5e218789e61190f8909a39b705,
+// lines 1-559), unchanged. The card below them is rebuilt as an Vista Weather
 // property sheet in VistaWeather.qml.
-// Re-diff the logic against a newer Omarchy: diff <(sed -n 9,544p Panel.qml) <(sed -n 1,536p <stock>)
+// Re-diff the logic against a newer Omarchy: diff <(sed -n 9,567p Panel.qml) <(sed -n 1,559p <stock>)
 
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Networking
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -31,9 +32,13 @@ Panel {
   property var hostWidget: null
   readonly property var barIdentity: hostWidget || root
 
+  // Open-Meteo's API answers curl's default User-Agent with 403 Forbidden,
+  // which leaves the forecast fetch failing and the bar widget hidden.
+  // Identify the caller the way the API asks and the same query answers 200.
+  readonly property string openMeteoUserAgent: "omarchy-shell (+https://github.com/omacom/omarchy)"
+
   function open() {
     openedFromHotkey = false
-    setCenterHoverRevealSuppressed(false)
     root.controller.show()
     locationFile.reload()
     root.refresh()
@@ -44,18 +49,9 @@ Panel {
     root.controller.show()
     locationFile.reload()
     root.refresh()
-    // Set after showing, not before: showing hands the popout coordinator
-    // over, which closes whichever panel was open, and that close clears the
-    // shared flag. Deferring means the panel taking over always wins, while
-    // a handoff to a panel that does not manage the flag still leaves it
-    // cleared rather than stuck on.
-    Qt.callLater(function() {
-      if (root.opened) setCenterHoverRevealSuppressed(true)
-    })
   }
 
   function close() {
-    setCenterHoverRevealSuppressed(false)
     if (root.editingLocation) root.cancelEditingLocation()
     root.controller.hide()
   }
@@ -71,25 +67,20 @@ Panel {
     return false
   }
 
-  function setCenterHoverRevealSuppressed(value) {
-    if (root.bar && typeof root.bar.setCenterHoverRevealSuppressed === "function")
-      root.bar.setCenterHoverRevealSuppressed(value)
-    else if (root.bar && "centerHoverRevealSuppressed" in root.bar)
-      root.bar.centerHoverRevealSuppressed = value
-  }
-
   // Parsed wttr.in j1 response. Kept on failure so stale data stays visible.
   property var report: null
+  property string reportQuery: ""
+  property string forecastRequestQuery: ""
   property var dailyForecastReport: null
 
   // Configured location, read from the weather.json state file (owned by
   // omarchy-weather-location). The watch makes hand edits take effect live.
-  property var configuredLocationState: ({ name: "", latitude: null, longitude: null })
+  property var configuredLocationState: ({ name: "", latitude: null, longitude: null, country: "" })
   readonly property string configuredLocation: configuredLocationState.name
 
   // With nothing configured, where geo.omarchy.org places this network, in the
   // same shape. Kept when a later lookup fails.
-  property var detectedLocationState: ({ name: "", latitude: null, longitude: null })
+  property var detectedLocationState: ({ name: "", latitude: null, longitude: null, country: "" })
   property bool detectingLocation: false
   readonly property bool autoLocation: Model.isAutoLocation(configuredLocationState)
   onAutoLocationChanged: if (autoLocation) detectLocation()
@@ -152,11 +143,17 @@ Panel {
   readonly property bool hasCoordinates: !isNaN(parseFloat(String(locationState.latitude))) && !isNaN(parseFloat(String(locationState.longitude)))
   readonly property var openMeteoCurrent: Model.openMeteoCurrentCondition(dailyForecastReport)
   readonly property var current: (hasCoordinates && openMeteoCurrent) ? openMeteoCurrent : ((report && report.current_condition && report.current_condition[0]) ? report.current_condition[0] : openMeteoCurrent)
-  readonly property var areaInfo: report && report.nearest_area && report.nearest_area[0] ? report.nearest_area[0] : null
+  readonly property var areaInfo: (report && reportQuery === locationQuery && report.nearest_area && report.nearest_area[0]) ? report.nearest_area[0] : null
   readonly property var forecastDays: buildForecastDays()
   readonly property string reportCountry: areaInfo && areaInfo.country && areaInfo.country[0] ? areaInfo.country[0].value : ""
 
-  readonly property bool useImperial: Model.shouldUseImperial(setting("unit", ""), Qt.locale().name, reportCountry)
+  // The country the units follow: the pinned place's own, which weather.json
+  // and geo.omarchy.org both carry, so a wttr.in failure cannot flip a foreign
+  // location to US units. wttr.in's report answers next, then the locale.
+  readonly property string unitCountry: String(locationState.country || "") || reportCountry
+  readonly property string unitLocale: Model.measurementLocale(Quickshell.env("LC_ALL"), Quickshell.env("LC_MEASUREMENT"), Quickshell.env("LANG") || Qt.locale().name)
+
+  readonly property bool useImperial: Model.shouldUseImperial(setting("unit", ""), unitLocale, unitCountry)
 
   // Auto-refresh interval in minutes; clamped to a sane minimum.
   readonly property int refreshMinutes: Math.max(1, parseInt(setting("refreshMinutes", 15), 10) || 15)
@@ -184,7 +181,7 @@ Panel {
     // rather than have wttr.in look this machine up. Its answer, or its
     // failure, refreshes again.
     if (detectingLocation && locationQuery === "") return
-    if (!forecastProc.running) forecastProc.running = true
+    startForecast()
     // With coordinates this fetches open-meteo right away — no need to wait
     // for the slow wttr response. Without them it's a no-op until wttr
     // reports the area.
@@ -217,7 +214,7 @@ Panel {
       + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
       + "&forecast_days=4"
       + "&timezone=auto"
-    dailyForecastProc.command = ["curl", "-fsS", "--max-time", "5", url]
+    dailyForecastProc.command = ["curl", "-fsS", "--max-time", "5", "-A", root.openMeteoUserAgent, url]
     dailyForecastProc.running = true
   }
 
@@ -266,9 +263,10 @@ Panel {
     configuredLocationState = {
       name: location.name,
       latitude: location.latitude,
-      longitude: location.longitude
+      longitude: location.longitude,
+      country: location.country || ""
     }
-    persistLocation(location.name, location.latitude, location.longitude)
+    persistLocation(location.name, location.latitude, location.longitude, location.country)
   }
 
   function clearLocation() {
@@ -283,22 +281,29 @@ Panel {
     configuredLocationState = {
       name: suggestion.name,
       latitude: suggestion.latitude,
-      longitude: suggestion.longitude
+      longitude: suggestion.longitude,
+      country: suggestion.country || ""
     }
-    persistLocation(suggestion.name, suggestion.latitude, suggestion.longitude)
+    persistLocation(suggestion.name, suggestion.latitude, suggestion.longitude, suggestion.country)
   }
 
   function finishSavingLocation() {
     if (savingLocation && savingLocationQueryStarted) cancelEditingLocation()
   }
 
-  function persistLocation(name, latitude, longitude) {
+  // The country rides along so the panel can pick units from the place itself
+  // rather than whichever provider happens to answer first.
+  function persistLocation(name, latitude, longitude, country) {
+    var args = ["omarchy-weather-location"]
     if (name && latitude !== null && longitude !== null)
-      locationSaveProc.command = ["omarchy-weather-location", "--set", name, latitude + "," + longitude]
+      args = args.concat(["--set", name, latitude + "," + longitude])
     else if (name)
-      locationSaveProc.command = ["omarchy-weather-location", "--set", name]
+      args = args.concat(["--set", name])
     else
-      locationSaveProc.command = ["omarchy-weather-location", "--clear"]
+      args.push("--clear")
+    if (name && country) args = args.concat(["--country", country])
+
+    locationSaveProc.command = args
     locationSaveProc.running = true
   }
 
@@ -317,7 +322,7 @@ Panel {
 
   function startGeocode() {
     geocodeActiveQuery = geocodePendingQuery
-    geocodeProc.command = ["curl", "-fsS", "--max-time", "5",
+    geocodeProc.command = ["curl", "-fsS", "--max-time", "5", "-A", root.openMeteoUserAgent,
       "https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(geocodeActiveQuery) + "&count=5&language=en&format=json"]
     geocodeProc.running = true
   }
@@ -374,12 +379,22 @@ Panel {
     return Model.iconForCode(code, night)
   }
 
+  function startForecast() {
+    if (forecastProc.running) return
+    forecastRequestQuery = locationQuery
+    forecastProc.running = true
+  }
+
   Process {
     id: forecastProc
-    command: ["curl", "-fsS", "--max-time", "10", "https://wttr.in/" + root.locationQuery + "?format=j1"]
+    command: ["curl", "-fsS", "--max-time", "10", "https://wttr.in/" + root.forecastRequestQuery + "?format=j1"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        if (root.forecastRequestQuery !== root.locationQuery) {
+          Qt.callLater(root.startForecast)
+          return
+        }
         var raw = String(text || "").trim()
         if (!raw) {
           root.scheduleForecastRetry()
@@ -388,6 +403,7 @@ Panel {
         try {
           var parsed = JSON.parse(raw)
           root.report = parsed
+          root.reportQuery = root.forecastRequestQuery
           if (!root.hasConfiguredCoordinates)
             root.label = Model.provisionalCurrentIcon(parsed.current_condition && parsed.current_condition[0], root.label)
           root.forecastRetries = 0
@@ -417,7 +433,7 @@ Panel {
   Timer {
     id: forecastRetryTimer
     interval: 2500
-    onTriggered: if (!forecastProc.running) forecastProc.running = true
+    onTriggered: root.startForecast()
   }
 
   // With configured coordinates this fetch is the only thing that updates the
@@ -520,6 +536,13 @@ Panel {
     }
   }
 
+  // Refetch the moment NetworkManager reports full internet connectivity, so a
+  // slow Wi-Fi join at boot or wake doesn't leave the bar empty until the next
+  // scheduled refresh. Restarting the timer fetches at once (triggeredOnStart)
+  // and counts the next scheduled refresh from there.
+  readonly property bool online: Networking.connectivity === NetworkConnectivity.Full
+  onOnlineChanged: if (online) refreshTimer.restart()
+
   Timer {
     id: refreshTimer
     interval: root.refreshMinutes * 60 * 1000
@@ -544,7 +567,7 @@ Panel {
   }
 
   // ---- Vista: the card, rebuilt as VistaWeather.qml ------------------------------
-  // Vista: the card is the panel's lazy `content` (4.5 KeyboardPanel), so
+  // Vista: the card is the panel's lazy `content` (4.6 KeyboardPanel), so
   // stock's location functions find the edit box as
   // panel.loadedContent.locationField and focus panel.loadedContent, exactly
   // as they do for the stock card.
@@ -555,7 +578,7 @@ Panel {
   }
 
   // Vista: the card behind the content is the first ancestor with a radius
-  // (content -> Loader -> contentHolder -> card in 4.5).
+  // (content -> Loader -> contentHolder -> card in 4.6).
   function vistaBareCard(item) {
     var card = item ? item.parent : null
     while (card && !("radius" in card)) card = card.parent

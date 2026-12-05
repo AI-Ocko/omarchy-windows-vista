@@ -1,13 +1,12 @@
 // ocko.vista-power: omarchy.power for the Vista notification area (Windows Vista
-// theme only; see omarchy/vista/bin/vista-mode). Lines 9-308 are
-// /usr/share/omarchy/shell/plugins/panels/power/Panel.qml (Omarchy 4.5.0,
-// sha256 145cd9632d8caa3a9b390b27cb6e7382b2ccb83610ae4bda04a2755c52a75068,
-// lines 1-299): the logic and the bar button, with three lines marked "Vista:"
-// (the phrase fade's target). The card below them is rebuilt as Vista's Power
-// Options Properties (VistaPower.qml).
-// Re-diff the logic against a newer Omarchy: diff <(sed -n 9,308p Panel.qml) <(sed -n 1,299p <stock>)
+// theme only; see omarchy/vista/bin/vista-mode). Lines 9-476 are
+// /usr/share/omarchy/shell/plugins/panels/power/Panel.qml (omarchy.power 4.6.0,
+// sha256 bae84e7cbfec3bdfcb43d7ef087ed6689717df6252f5a323c2c7ff3ff9d59bb1,
+// lines 1-467): the logic and the bar button, with three lines marked "Vista:"
+// (the phrase fade's target). The card below them is rebuilt as Vista's battery
+// meter flyout (VistaPower.qml). Model.js is stock 4.6.0 verbatim.
+// Re-diff the logic against a newer Omarchy: diff <(sed -n 9,476p Panel.qml) <(sed -n 1,467p <stock>)
 import QtQuick
-import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
 import qs.Commons
@@ -23,20 +22,33 @@ Panel {
   // permits — needed for the togglePercentage method below.
   manageIpc: false
   property var batteryInfo: ({})
-  property var systemInfo: ({})
   property var profiles: []
   property string activeProfile: ""
   property int profileIndex: 0
+  property string activeChargeLimit: ""
+  property string focusRow: "profile"
+  property string chargeLimitError: ""
   property bool cursorActive: false
+  readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
+    ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
   readonly property bool showPercentage: setting("showPercentage", false) === true
   // With the percentage shown the button paints a text block wider than an
   // icon, so the open-panel mark takes the painted width instead of the
   // icon-sized fraction of the slot the fallback assumes.
-  readonly property real openPanelIndicatorWidth: showPercentage && !button.vertical ? button.glyphPaintedWidth : 0
+  readonly property real openPanelIndicatorWidth: showPercentage && !button.vertical ? button.paintedContentWidth : 0
   readonly property bool batteryPresent: {
     var device = UPower.displayDevice
     return !!(device && device.isPresent)
   }
+  readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
+  readonly property bool chargeLimitEnabled: root.activeChargeLimit === "on" || root.activeChargeLimit === "once"
+  readonly property real chargeLimitFraction: Model.chargeLimitFraction(root.batteryInfo)
+  readonly property string chargeLimitLabel: Model.chargeLimitLabel(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
+  readonly property bool showTopUpButton: root.chargeLimitSupported && root.chargeLimitEnabled
+  readonly property bool toppingUpOnce: root.chargeLimitSupported && root.activeChargeLimit === "once"
+  readonly property string sleepShort: Model.formatSleepShort(root.batteryInfo, Commons.I18n.formatNumber)
+  readonly property string sleepTooltip: Model.formatSleepTooltip(root.batteryInfo, Commons.I18n.formatNumber)
+  readonly property bool sleepLowS0ix: Model.isLowS0ix(root.batteryInfo)
 
   function upowerStates() {
     return {
@@ -47,23 +59,41 @@ Panel {
     }
   }
 
-  function selectProfileByDelta(delta) {
-    profileIndex = Model.selectProfileIndex(profileIndex, delta, profiles)
+  function moveCursor(dx, dy) {
+    var next = Model.moveFocus(
+      focusRow,
+      profileIndex,
+      dx,
+      dy,
+      chargeLimitSupported,
+      showTopUpButton,
+      profiles.length
+    )
+    focusRow = next.focusRow
+    profileIndex = next.profileIndex
   }
 
-  function activateSelectedProfile() {
+  function activateCursor() {
+    if (focusRow === "limit" && chargeLimitSupported) {
+      toggleChargeLimit()
+      return
+    }
+    if (focusRow === "topup" && showTopUpButton) {
+      toggleTopUpOnce()
+      return
+    }
     if (profileIndex < 0 || profileIndex >= profiles.length) return
     setProfile(profiles[profileIndex])
   }
 
   function batteryIcon() {
     var device = UPower.displayDevice
-    return Model.batteryIcon(device, root.discharging, upowerStates())
+    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
 
   function modeLabel() {
     var device = UPower.displayDevice
-    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t)
+    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
   }
 
   function profileIcon(name) {
@@ -78,9 +108,23 @@ Panel {
     var device = UPower.displayDevice
     return !!(device && device.isPresent && UPower.onBattery)
   }
+  // False from the moment external power arrives until the battery has had
+  // time to report a charge rate measured with it. Some batteries refresh
+  // the rate only every half minute, and until then it reads 0 W.
+  property bool chargeRateFresh: true
+  onDischargingChanged: {
+    chargeRateFresh = discharging
+    if (discharging) chargeRateSettle.stop()
+    else chargeRateSettle.restart()
+  }
+  Timer {
+    id: chargeRateSettle
+    interval: 90000
+    onTriggered: root.chargeRateFresh = true
+  }
   readonly property bool chargeThresholdActive: {
     var device = UPower.displayDevice
-    return Model.chargeThresholdActive(device, root.discharging, upowerStates())
+    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
@@ -142,26 +186,87 @@ Panel {
   }
 
   readonly property string heroStatusText: {
+    if (chargeThresholdActive && batteryInfo.threshold)
+      return Commons.I18n.t("power.holdingAt").arg(root.reading(batteryInfo.threshold))
     if (fullyCharged) return Commons.I18n.t("power.fullyCharged")
     if (rotatingPhrases) return activePhrases[phraseIndex % activePhrases.length]
     return modeLabel()
   }
 
+  // The battery history chart, rebuilt from the battery service's tallies
+  // only while the panel is open.
+  property var usage: Model.usageChart(null, 0)
+
+  function usageDuration(seconds) {
+    var minutes = Math.round(seconds / 60)
+    var h = Commons.I18n.formatNumber(Math.floor(minutes / 60))
+    var m = Commons.I18n.formatNumber(minutes % 60)
+    if (minutes < 60) return Commons.I18n.t("power.durationMinutes").arg(m)
+    if (minutes % 60 === 0) return Commons.I18n.t("power.durationHours").arg(h)
+    return Commons.I18n.t("power.durationHoursMinutes").arg(h).arg(m)
+  }
+
+  function usageTime(seconds) {
+    return Qt.locale(Commons.I18n.formatLocale).toString(new Date(seconds * 1000), "HH:mm")
+  }
+
+  function profileName(profile) {
+    switch (profile) {
+      case PowerProfile.PowerSaver: return "power-saver"
+      case PowerProfile.Performance: return "performance"
+      default: return "balanced"
+    }
+  }
+
+  property string deferredProfile: ""
+
+  function syncActiveProfile(name, force) {
+    if (!name) return
+    if (!force && actionProc.running) {
+      deferredProfile = name
+      return
+    }
+    activeProfile = name
+    if (opened && !cursorActive) {
+      var idx = profiles.indexOf(activeProfile)
+      if (idx >= 0) profileIndex = idx
+    }
+  }
+
+  property bool batteryRefreshPending: false
+
+  function refreshBatteryInfo() {
+    if (!batteryPresent) return
+    if (batteryProc.running) {
+      batteryRefreshPending = true
+      return
+    }
+    batteryRefreshPending = false
+    batteryProc.running = true
+  }
+
   function refresh() {
     if (!batteryPresent) return
 
-    if (!batteryProc.running) batteryProc.running = true
-    if (!profilesProc.running) profilesProc.running = true
-    if (!systemProc.running) systemProc.running = true
+    refreshBatteryInfo()
+    usage = Model.usageChart(batteryService ? batteryService.usage : null, Math.floor(Date.now() / 1000))
+    if (profiles.length === 0 && !profilesProc.running) profilesProc.running = true
   }
 
-  function updateKeyValue(raw, targetName) {
+  function updateBatteryInfo(raw) {
     var next = Model.parseKeyValue(raw)
     // Keep last known good data if a refresh briefly returns nothing — happens
     // around AC plug/unplug events. Avoids the section collapsing mid-transition.
     if (Object.keys(next).length === 0) return
-    if (targetName === "battery") batteryInfo = next
-    else systemInfo = next
+    batteryInfo = next
+    if (!limitProc.running && next.limit_state) {
+      activeChargeLimit = next.limit_state
+    }
+    if (next.limit_supported !== "1" && focusRow !== "profile") {
+      focusRow = "profile"
+    } else if (focusRow === "topup" && !chargeLimitEnabled) {
+      focusRow = "limit"
+    }
   }
 
   function updateProfiles(raw) {
@@ -180,8 +285,31 @@ Panel {
 
   function setProfile(profile) {
     if (!profile || actionProc.running) return
+    // Reflect the chosen profile immediately; on failure or daemon change, the
+    // exit/reactive handlers reconcile back to the true active profile.
+    deferredProfile = ""
+    activeProfile = profile
+    var idx = profiles.indexOf(profile)
+    if (idx >= 0) profileIndex = idx
     actionProc.command = ["omarchy-powerprofiles-set", root.discharging ? "battery" : "ac", profile]
     actionProc.running = true
+  }
+
+  function setChargeLimit(mode) {
+    if (!mode || limitProc.running || !chargeLimitSupported) return
+    chargeLimitError = ""
+    activeChargeLimit = mode
+    if (mode === "off" && focusRow === "topup") focusRow = "limit"
+    limitProc.command = ["omarchy-battery-limit", mode]
+    limitProc.running = true
+  }
+
+  function toggleChargeLimit() {
+    setChargeLimit(chargeLimitEnabled ? "off" : "on")
+  }
+
+  function toggleTopUpOnce() {
+    setChargeLimit(toppingUpOnce ? "on" : "once")
   }
 
   function togglePercentage() {
@@ -210,9 +338,13 @@ Panel {
         return
       }
 
+      if (batteryService && batteryService.activePowerProfile)
+        syncActiveProfile(batteryService.activePowerProfile)
+      chargeLimitError = ""
       refresh()
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
+      focusRow = "profile"
       cursorActive = false
     }
   }
@@ -223,10 +355,29 @@ Panel {
   implicitWidth: batteryPresent ? button.implicitWidth : 0
   implicitHeight: batteryPresent ? button.implicitHeight : 0
 
+  Connections {
+    target: PowerProfiles
+    function onProfileChanged() { root.syncActiveProfile(root.profileName(PowerProfiles.profile)) }
+  }
+
+  Connections {
+    target: root.batteryService
+    function onActivePowerProfileChanged() {
+      if (root.batteryService) root.syncActiveProfile(root.batteryService.activePowerProfile)
+    }
+    function onChargeLimitSignalsChanged() {
+      if (root.opened) root.refresh()
+      else root.refreshBatteryInfo()
+    }
+  }
+
   Process {
     id: batteryProc
     command: ["omarchy-battery-status", "--shell"]
-    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateKeyValue(text, "battery") }
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateBatteryInfo(text) }
+    onExited: {
+      if (root.batteryRefreshPending) Qt.callLater(root.refreshBatteryInfo)
+    }
   }
 
   Process {
@@ -236,14 +387,32 @@ Panel {
   }
 
   Process {
-    id: systemProc
-    command: ["omarchy-system-stats"]
-    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateKeyValue(text, "system") }
+    id: actionProc
+    onExited: function(exitCode) {
+      var deferred = root.deferredProfile
+      root.deferredProfile = ""
+      if (exitCode !== 0) {
+        if (root.batteryService && root.batteryService.activePowerProfile)
+          root.syncActiveProfile(root.batteryService.activePowerProfile, true)
+        if (!profilesProc.running) profilesProc.running = true
+      } else {
+        if (deferred !== "") root.syncActiveProfile(deferred, true)
+        if (root.batteryService) root.batteryService.refreshPowerProfile()
+        else if (!profilesProc.running) profilesProc.running = true
+      }
+    }
   }
 
   Process {
-    id: actionProc
-    onExited: root.refresh()
+    id: limitProc
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        root.chargeLimitError = Commons.I18n.t("power.chargeLimitFailed")
+      } else {
+        root.chargeLimitError = ""
+      }
+      root.refreshBatteryInfo()
+    }
   }
 
   Timer { interval: 5000; running: root.opened; repeat: true; onTriggered: root.refresh() }
@@ -298,7 +467,6 @@ Panel {
     bar: root.bar
     text: root.batteryIcon()
     labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
-    slotSize: Style.bar.iconSlot * (root.showPercentage && !vertical ? 2 : 1)
     tooltipText: ""
     onPressed: function(b) {
       if (!root.batteryPresent) return
@@ -330,7 +498,7 @@ Panel {
     // charging, in 10% steps; 42 on AC, full or held at the charge threshold.
     var level = Math.max(0, Math.min(9, Math.ceil(root.batteryFraction * 10) - 1))
     if (!root.discharging) {
-      if (d.state === s.Charging && !Model.chargeThresholdActive(d, false, s)) return 19 + level
+      if (d.state === s.Charging && !root.chargeThresholdActive) return 19 + level
       return 42
     }
     return level
@@ -392,15 +560,13 @@ Panel {
       id: keyCatcher
       anchors.fill: parent
       Component.onCompleted: root.vistaBareCard(keyCatcher)
-      // Stock's cursor model, unchanged; the cursor lives on the Power
-      // Schemes combo, so moving it brings that page forward.
+      // Stock's cursor model, unchanged: the plans, then the charge-limit
+      // and top-up check boxes when stock offers them.
       onMoveRequested: function(dx, dy) {
-        root.vistaTab = 0
         if (!root.cursorActive) { root.cursorActive = true; return }
-        if (dx !== 0) root.selectProfileByDelta(dx)
-        else if (dy !== 0) root.selectProfileByDelta(dy)
+        root.moveCursor(dx, dy)
       }
-      onActivateRequested: if (root.cursorActive) root.activateSelectedProfile()
+      onActivateRequested: if (root.cursorActive) root.activateCursor()
       onCloseRequested: {
         if (sheet.comboOpen) sheet.closeCombo()
         else root.close()
