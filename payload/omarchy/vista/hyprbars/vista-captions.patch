@@ -1,8 +1,8 @@
 diff --git c/hyprbars/barDeco.cpp w/hyprbars/barDeco.cpp
-index c27653d..6591694 100644
+index 218b809..81a9778 100644
 --- c/hyprbars/barDeco.cpp
 +++ w/hyprbars/barDeco.cpp
-@@ -22,6 +22,10 @@
+@@ -25,6 +25,10 @@
  #include <hyprland/src/layout/LayoutManager.hpp>
  #include <hyprland/src/render/OpenGL.hpp>
  #include <hyprland/src/state/MonitorState.hpp>
@@ -13,8 +13,8 @@ index c27653d..6591694 100644
  
  #include "globals.hpp"
  #include "BarPassElement.hpp"
-@@ -34,6 +38,96 @@ static CHyprColor configColor(Config::INTEGER color) {
-     return CHyprColor{static_cast<uint64_t>(color)};
+@@ -37,6 +41,96 @@ static CHyprColor configColor(Config::INTEGER color) {
+     return CHyprColor{sc<uint64_t>(color)};
  }
  
 +// Where a button's top edge sits in a bar of height barH: hung from the top
@@ -76,7 +76,7 @@ index c27653d..6591694 100644
 +
 +// 9-slice with the image's SizingMargins (left, right, top, bottom; XP's are
 +// 5,5,5,5), as the msstyles draw it.
-+static void renderNineSlice(SP<Render::ITexture> tex, const CBox& box, const float scale, const float a, const int* m = nullptr) {
++static void renderNineSlice(Render::CRenderContext& ctx, SP<Render::ITexture> tex, const CBox& box, const float scale, const float a, const int* m = nullptr) {
 +    static constexpr int XP[4] = {5, 5, 5, 5};
 +    if (!m)
 +        m = XP;
@@ -98,7 +98,7 @@ index c27653d..6591694 100644
 +            if (DST.w <= 0 || DST.h <= 0)
 +                continue;
 +
-+            g_pHyprOpenGL->renderTexture(tex, DST,
++            g_pHyprOpenGL->renderTexture(ctx, tex, DST,
 +                                         {.a                           = a,
 +                                          .allowCustomUV               = true,
 +                                          .primarySurfaceUVTopLeft     = {sx[c], sy[r]},
@@ -110,7 +110,7 @@ index c27653d..6591694 100644
  CHyprBar::CHyprBar(PHLWINDOW pWindow) : IHyprWindowDecoration(pWindow) {
      m_pWindow = pWindow;
  
-@@ -123,6 +217,21 @@ bool CHyprBar::inputIsValid() {
+@@ -128,6 +222,21 @@ bool CHyprBar::inputIsValid() {
  }
  
  void CHyprBar::onMouseButton(Event::SCallbackInfo& info, IPointer::SButtonEvent e) {
@@ -125,14 +125,14 @@ index c27653d..6591694 100644
 +        damageEntire();
 +
 +        if (inputIsValid() && buttonAt(cursorRelativeToBar()) == PRESSED)
-+            g_pKeybindManager->m_dispatchers["exec"](g_pGlobalState->buttons[PRESSED].cmd);
++            Config::Supplementary::executor()->spawn(g_pGlobalState->buttons[PRESSED].cmd);
 +        return;
 +    }
 +
      if (!inputIsValid())
          return;
  
-@@ -151,7 +260,7 @@ void CHyprBar::onTouchUp(Event::SCallbackInfo& info, ITouch::SUpEvent e) {
+@@ -159,7 +268,7 @@ void CHyprBar::onTouchUp(Event::SCallbackInfo& info, ITouch::SUpEvent e) {
  
  void CHyprBar::onMouseMove(Vector2D coords) {
      // ensure proper redraws of button icons on hover when using hardware cursors
@@ -140,11 +140,11 @@ index c27653d..6591694 100644
 +    if (g_pGlobalState->config.iconOnHover->value() || std::ranges::any_of(g_pGlobalState->buttons, [](const auto& b) { return b.hasImages(); }))
          damageOnButtonHover();
  
-     if (!m_bDragPending || m_bTouchEv || !validMapped(m_pWindow) || m_touchId != 0)
-@@ -282,19 +391,69 @@ bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButt
+     // buttons_on_hover: the buttons only exist while the cursor is over the bar,
+@@ -338,19 +447,69 @@ bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButt
  
      for (auto& b : g_pGlobalState->buttons) {
-         const auto BARBUF     = Vector2D{(int)assignedBoxGlobal().w, barHeight};
+         const auto BARBUF     = Vector2D{assignedBoxGlobal().w, sc<double>(barHeight)};
 -        Vector2D   currentPos = Vector2D{(BUTTONSRIGHT ? BARBUF.x - barButtonPadding - b.size - offset : offset), (BARBUF.y - b.size) / 2.0}.floor();
 +        Vector2D   currentPos = Vector2D{(BUTTONSRIGHT ? BARBUF.x - barButtonPadding - b.w() - offset : offset), buttonTop(b, BARBUF.y)}.floor();
 +
@@ -158,7 +158,7 @@ index c27653d..6591694 100644
  
 -        if (VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + b.size + barButtonPadding, currentPos.y + b.size)) {
              // hit on close
-             g_pKeybindManager->m_dispatchers["exec"](b.cmd);
+             Config::Supplementary::executor()->spawn(b.cmd);
              return true;
          }
  
@@ -173,7 +173,7 @@ index c27653d..6591694 100644
 +    const auto BARBUTTONPADDING = g_pGlobalState->config.barButtonPadding->value();
 +    const auto BARPADDING       = g_pGlobalState->config.barPadding->value();
 +    const bool BUTTONSRIGHT     = g_pGlobalState->config.barButtonsAlignment->value() != "left";
-+    const auto BARBUF           = Vector2D{(int)assignedBoxGlobal().w, HEIGHT};
++    const auto BARBUF           = Vector2D{assignedBoxGlobal().w, sc<double>(HEIGHT)};
 +
 +    float      offset = BARPADDING;
 +    for (size_t i = 0; i < g_pGlobalState->buttons.size(); ++i) {
@@ -188,7 +188,7 @@ index c27653d..6591694 100644
 +    return -1;
 +}
 +
-+bool CHyprBar::renderImageButton(SHyprButton& button, size_t i, bool hovering, CBox box, const float scale, const float a) {
++bool CHyprBar::renderImageButton(Render::CRenderContext& ctx, SHyprButton& button, size_t i, bool hovering, CBox box, const float scale, const float a) {
 +    if (!imagesReady(button))
 +        return false;
 +
@@ -197,7 +197,7 @@ index c27653d..6591694 100644
 +    const int  FRAME   = STATE + (PWINDOW == Desktop::focusState()->window() ? 0 : 4);
 +
 +    box.round();
-+    renderNineSlice(button.bgTex[FRAME], box, scale, a, button.margins);
++    renderNineSlice(ctx, button.bgTex[FRAME], box, scale, a, button.margins);
 +
 +    const bool  ALT    = !button.fgAltTex.empty() && Fullscreen::controller()->isFullscreen(PWINDOW);
 +    const auto& GLYPHS = ALT ? button.fgAltTex : button.fgTex;
@@ -205,7 +205,7 @@ index c27653d..6591694 100644
 +    if (GLYPHS.size() == 8 && GLYPHS[FRAME] && GLYPHS[FRAME]->m_texID != 0) {
 +        const auto SIZE  = (GLYPHS[FRAME]->m_size * scale).round();
 +        CBox       glyph = {box.x + std::floor((box.w - SIZE.x) / 2.0), box.y + std::floor((box.h - SIZE.y) / 2.0), SIZE.x, SIZE.y};
-+        g_pHyprOpenGL->renderTexture(GLYPHS[FRAME], glyph, {.a = a});
++        g_pHyprOpenGL->renderTexture(ctx, GLYPHS[FRAME], glyph, {.a = a});
 +    }
 +
 +    return true;
@@ -214,7 +214,7 @@ index c27653d..6591694 100644
  void CHyprBar::renderBarTitle(const Vector2D& bufferSize, const float scale) {
      const auto COLORVAL         = g_pGlobalState->config.textColor->value();
      const auto SIZE             = g_pGlobalState->config.barTextSize->value();
-@@ -306,7 +465,7 @@ void CHyprBar::renderBarTitle(const Vector2D& bufferSize, const float scale) {
+@@ -362,7 +521,7 @@ void CHyprBar::renderBarTitle(const Vector2D& bufferSize, const float scale) {
  
      float      buttonSizes = BARBUTTONPADDING;
      for (auto& b : g_pGlobalState->buttons) {
@@ -223,7 +223,7 @@ index c27653d..6591694 100644
      }
  
      const int  scaledSize        = std::round(SIZE * scale);
-@@ -322,6 +481,11 @@ void CHyprBar::renderBarTitle(const Vector2D& bufferSize, const float scale) {
+@@ -378,6 +537,11 @@ void CHyprBar::renderBarTitle(const Vector2D& bufferSize, const float scale) {
  
      const CHyprColor COLOR = m_bForcedTitleColor.value_or(configColor(COLORVAL));
      m_pTextTex             = g_pHyprRenderer->renderText(m_szLastTitle, COLOR, scaledSize, false, FONT, maxWidth, WEIGHT.m_value);
@@ -235,7 +235,7 @@ index c27653d..6591694 100644
  }
  
  size_t CHyprBar::getVisibleButtonCount(Config::INTEGER barButtonPadding, Config::INTEGER barPadding, const Vector2D& bufferSize, const float scale) {
-@@ -329,7 +493,7 @@ size_t CHyprBar::getVisibleButtonCount(Config::INTEGER barButtonPadding, Config:
+@@ -385,7 +549,7 @@ size_t CHyprBar::getVisibleButtonCount(Config::INTEGER barButtonPadding, Config:
      size_t count          = 0;
  
      for (const auto& button : g_pGlobalState->buttons) {
@@ -244,7 +244,7 @@ index c27653d..6591694 100644
          if (availableSpace >= buttonSpace) {
              count++;
              availableSpace -= buttonSpace;
-@@ -353,9 +517,15 @@ void CHyprBar::renderBarButtons(CBox* barBox, const float scale, const float a)
+@@ -412,9 +576,15 @@ void CHyprBar::renderBarButtons(Render::CRenderContext& ctx, CBox* barBox, const
      int        offset = BARPADDING * scale;
      for (size_t i = 0; i < visibleCount; ++i) {
          auto&      button           = g_pGlobalState->buttons[i];
@@ -261,7 +261,7 @@ index c27653d..6591694 100644
          auto       color = button.bgcol;
  
          if (INACTIVECOLOR > 0) {
-@@ -392,14 +562,24 @@ void CHyprBar::renderBarButtonsText(CBox* barBox, const float scale, const float
+@@ -454,14 +624,24 @@ void CHyprBar::renderBarButtonsText(Render::CRenderContext& ctx, CBox* barBox, c
  
      for (size_t i = 0; i < visibleCount; ++i) {
          auto&      button           = g_pGlobalState->buttons[i];
@@ -270,7 +270,7 @@ index c27653d..6591694 100644
          const auto scaledButtonsPad = BARBUTTONPADDING * scale;
  
          // check if hovering here
-         const auto BARBUF     = Vector2D{(int)assignedBoxGlobal().w, HEIGHT};
+         const auto BARBUF     = Vector2D{assignedBoxGlobal().w, sc<double>(HEIGHT)};
 -        Vector2D   currentPos = Vector2D{(BUTTONSRIGHT ? BARBUF.x - BARBUTTONPADDING - button.size - noScaleOffset : noScaleOffset), (BARBUF.y - button.size) / 2.0}.floor();
 -        bool       hovering   = VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + button.size + BARBUTTONPADDING, currentPos.y + button.size);
 -        noScaleOffset += BARBUTTONPADDING + button.size;
@@ -282,17 +282,17 @@ index c27653d..6591694 100644
 +            const double sh        = button.h() * scale;
 +            CBox         buttonBox = {barBox->x + (BUTTONSRIGHT ? barBox->w - offset - scaledButtonSize : offset), barBox->y + buttonTop(button, barBox->h / scale) * scale,
 +                                      scaledButtonSize, sh};
-+            if (renderImageButton(button, i, hovering, buttonBox, scale, a)) {
++            if (renderImageButton(ctx, button, i, hovering, buttonBox, scale, a)) {
 +                offset += scaledButtonsPad + scaledButtonSize;
 +                continue;
 +            }
 +        }
  
-         if ((!button.iconTex || button.iconTex->m_texID == 0) && !button.icon.empty()) {
-             // render icon
-@@ -538,6 +718,50 @@ void CHyprBar::renderPass(PHLMONITOR pMonitor, const float& a) {
-     else
-         g_pHyprOpenGL->renderRect(titleBarBox, color, {.round = scaledRounding, .roundingPower = m_pWindow->roundingPower()});
+         const bool NEEDICON = !button.icon.empty() &&
+             (!button.iconTex || button.iconTex->m_texID == 0 || !button.m_fIconScale.has_value() || std::abs(button.m_fIconScale.value_or(0.F) - scale) > 1e-6);
+@@ -612,6 +792,50 @@ void CHyprBar::renderPass(Render::CRenderContext& ctx, PHLMONITOR pMonitor, cons
+         g_pHyprOpenGL->renderRect(ctx, titleBarBox, color,
+                                   CHyprOpenGLImpl::SRectRenderData{.round = sc<int>(scaledRounding), .roundingPower = m_pWindow->presentation().roundingPower()});
  
 +    // Vista: the caption image (9-slice, frame 0 active / 1 inactive) and the
 +    // glass reflection, over the fill and inside the rounded-corner stencil.
@@ -314,7 +314,7 @@ index c27653d..6591694 100644
 +        if (BG.size() == 2 && BG[FOCUSED ? 0 : 1] && BG[FOCUSED ? 0 : 1]->m_texID != 0) {
 +            int m[4] = {0, 0, 0, 0};
 +            std::istringstream(g_pGlobalState->config.barBgMargins->value()) >> m[0] >> m[1] >> m[2] >> m[3];
-+            renderNineSlice(BG[FOCUSED ? 0 : 1], BARONLY, pMonitor->m_scale, a, m);
++            renderNineSlice(ctx, BG[FOCUSED ? 0 : 1], BARONLY, pMonitor->m_scale, a, m);
 +        }
 +
 +        const auto OVIMG = g_pGlobalState->config.barOverlayImage->value();
@@ -326,7 +326,7 @@ index c27653d..6591694 100644
 +        if (OV && OV->m_texID != 0) {
 +            // native size from the bar's top left, cropped to the bar
 +            const Vector2D TS = OV->m_size * pMonitor->m_scale;
-+            g_pHyprOpenGL->renderTexture(OV, BARONLY,
++            g_pHyprOpenGL->renderTexture(ctx, OV, BARONLY,
 +                                         {.a                           = a * std::clamp(g_pGlobalState->config.barOverlayOpacity->value(), (Config::INTEGER)0, (Config::INTEGER)100) / 100.F,
 +                                          .allowCustomUV               = true,
 +                                          .primarySurfaceUVTopLeft     = {0, 0},
@@ -339,9 +339,9 @@ index c27653d..6591694 100644
 +    }
 +
      // render title
-     if (ENABLETITLE && (m_szLastTitle != PWINDOW->m_title || m_bWindowSizeChanged || !m_pTextTex || m_pTextTex->m_texID == 0 || m_bTitleColorChanged)) {
-         m_szLastTitle = PWINDOW->m_title;
-@@ -561,7 +785,7 @@ void CHyprBar::renderPass(PHLMONITOR pMonitor, const float& a) {
+     const int  SCALEDTEXTSIZE = std::round(g_pGlobalState->config.barTextSize->value() * pMonitor->m_scale);
+     const auto TITLE          = m_forcedTitle.value_or(PWINDOW->metadata().title());
+@@ -639,7 +863,7 @@ void CHyprBar::renderPass(Render::CRenderContext& ctx, PHLMONITOR pMonitor, cons
  
          float      buttonSizes = BARBUTTONPADDING;
          for (auto& b : g_pGlobalState->buttons) {
@@ -349,8 +349,8 @@ index c27653d..6591694 100644
 +            buttonSizes += b.w() + BARBUTTONPADDING;
          }
  
-         const auto scaledBorderSize  = PWINDOW->getRealBorderSize() * pMonitor->m_scale;
-@@ -572,6 +796,21 @@ void CHyprBar::renderPass(PHLMONITOR pMonitor, const float& a) {
+         const auto scaledBorderSize  = PWINDOW->presentation().borderSize() * pMonitor->m_scale;
+@@ -650,6 +874,21 @@ void CHyprBar::renderPass(Render::CRenderContext& ctx, PHLMONITOR pMonitor, cons
          const auto yOffset           = std::round((BARBUF.y - m_pTextTex->m_size.y) / 2.0);
          CBox       titleBox          = {textBox.x + xOffset, textBox.y + yOffset, m_pTextTex->m_size.x, m_pTextTex->m_size.y};
  
@@ -365,17 +365,17 @@ index c27653d..6591694 100644
 +                    g.translate({std::round(std::cos(ang) * R * ring / 3), std::round(std::sin(ang) * R * ring / 3)});
 +                    // soft: the halo must lighten the glass round the
 +                    // text without greying the black text itself
-+                    g_pHyprOpenGL->renderTexture(m_pGlowTex, g, {.a = a * (0.20F - ring * 0.05F)});
++                    g_pHyprOpenGL->renderTexture(ctx, m_pGlowTex, g, {.a = a * (0.20F - ring * 0.05F)});
 +                }
 +            }
 +        }
-         g_pHyprOpenGL->renderTexture(m_pTextTex, titleBox, {.a = a});
+         g_pHyprOpenGL->renderTexture(ctx, m_pTextTex, titleBox, {.a = a});
      }
  
-@@ -677,15 +916,15 @@ void CHyprBar::damageOnButtonHover() {
+@@ -760,15 +999,15 @@ void CHyprBar::damageOnButtonHover() {
  
      for (auto& b : g_pGlobalState->buttons) {
-         const auto BARBUF     = Vector2D{(int)assignedBoxGlobal().w, HEIGHT};
+         const auto BARBUF     = Vector2D{assignedBoxGlobal().w, sc<double>(HEIGHT)};
 -        Vector2D   currentPos = Vector2D{(BUTTONSRIGHT ? BARBUF.x - BARBUTTONPADDING - b.size - offset : offset), (BARBUF.y - b.size) / 2.0}.floor();
 +        Vector2D   currentPos = Vector2D{(BUTTONSRIGHT ? BARBUF.x - BARBUTTONPADDING - b.w() - offset : offset), buttonTop(b, BARBUF.y)}.floor();
  
@@ -392,10 +392,10 @@ index c27653d..6591694 100644
      }
  }
 diff --git c/hyprbars/barDeco.hpp w/hyprbars/barDeco.hpp
-index a3b4e2d..8e9af96 100644
+index 5b6a35e..8f1c28a 100644
 --- c/hyprbars/barDeco.hpp
 +++ w/hyprbars/barDeco.hpp
-@@ -115,6 +115,13 @@ class CHyprBar : public IHyprWindowDecoration {
+@@ -120,6 +120,13 @@ class CHyprBar : public IHyprWindowDecoration {
      // store hover state for buttons as a bitfield
      unsigned int m_iButtonHoverState = 0;
  
@@ -404,19 +404,19 @@ index a3b4e2d..8e9af96 100644
 +    // Vista: the title in the glow colour, drawn around the text
 +    SP<Render::ITexture> m_pGlowTex;
 +    int  buttonAt(Vector2D coords);
-+    bool renderImageButton(SHyprButton& button, size_t i, bool hovering, CBox box, const float scale, const float a);
++    bool renderImageButton(Render::CRenderContext& ctx, SHyprButton& button, size_t i, bool hovering, CBox box, const float scale, const float a);
 +
      // for dynamic updates
      int    m_iLastHeight = 0;
  
 diff --git c/hyprbars/globals.hpp w/hyprbars/globals.hpp
-index 0ef19ae..c8edc14 100644
+index 2911644..77d9fa2 100644
 --- c/hyprbars/globals.hpp
 +++ w/hyprbars/globals.hpp
-@@ -18,6 +18,28 @@ struct SHyprButton {
-     float                size    = 10;
+@@ -21,6 +21,28 @@ struct SHyprButton {
      std::string          icon    = "";
      SP<Render::ITexture> iconTex;
+     std::optional<float> m_fIconScale;
 +
 +    // XP caption art: "%d" path patterns for 8 frames (normal, hot, pressed,
 +    // disabled, then the same four for an unfocused window). Loaded on first
@@ -442,9 +442,9 @@ index 0ef19ae..c8edc14 100644
  };
  
  class CHyprBar;
-@@ -38,7 +60,17 @@ struct SGlobalState {
+@@ -41,7 +63,17 @@ struct SGlobalState {
          SP<Config::Values::CIntValue>        barButtonPadding;
-         SP<Config::Values::CBoolValue>       barBlur, barTitleEnabled, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover;
+         SP<Config::Values::CBoolValue>       barBlur, barTitleEnabled, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover, buttonsOnHover;
          SP<Config::Values::CStringValue>     barTextFont, barTextAlign, barButtonsAlignment, onDoubleClick;
 +        // Vista: buttons hung from the top, a 9-slice caption image (frame 0
 +        // active, 1 inactive), a glass reflection overlay, a glow behind the title
@@ -461,10 +461,10 @@ index 0ef19ae..c8edc14 100644
  
  inline UP<SGlobalState> g_pGlobalState;
 diff --git c/hyprbars/main.cpp w/hyprbars/main.cpp
-index ae9c90b..a97ae1f 100644
+index 3d88b57..c5066d0 100644
 --- c/hyprbars/main.cpp
 +++ w/hyprbars/main.cpp
-@@ -182,6 +182,45 @@ int newLuaButton(lua_State* L) {
+@@ -131,6 +131,45 @@ int newLuaButton(lua_State* L) {
          button.cmd = lua_tostring(L, -1);
      }
  
@@ -510,9 +510,9 @@ index ae9c90b..a97ae1f 100644
      g_pGlobalState->buttons.push_back(std::move(button));
  
      for (auto& b : g_pGlobalState->bars) {
-@@ -232,6 +271,13 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
-     g_pGlobalState->config.enabled             = makeShared<Config::Values::CBoolValue>("plugin:hyprbars:enabled", "Whether bars are enabled", true);
-     g_pGlobalState->config.iconOnHover         = makeShared<Config::Values::CBoolValue>("plugin:hyprbars:icon_on_hover", "Whether to use an icon on hover of the buttons", false);
+@@ -196,6 +235,13 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+     g_pGlobalState->config.buttonsOnHover      = makeShared<Config::Values::CBoolValue>(
+         "plugin:hyprbars:buttons_on_hover", "Whether the buttons are only drawn while the cursor is over the bar", false);
      g_pGlobalState->config.onDoubleClick       = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_double_click", "Action to execute on double click of the bar", "");
 +    g_pGlobalState->config.barButtonTop      = makeShared<Config::Values::CIntValue>("plugin:hyprbars:bar_button_top", "Buttons' distance from the bar top (-1: centred)", -1);
 +    g_pGlobalState->config.barBgImage        = makeShared<Config::Values::CStringValue>("plugin:hyprbars:bar_bg_image", "9-slice caption image, \"%d\" = 0 active / 1 inactive", "");
@@ -524,9 +524,9 @@ index ae9c90b..a97ae1f 100644
  
      HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barColor);
      HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.textColor);
-@@ -251,6 +297,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
-     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.enabled);
+@@ -216,6 +262,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
      HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.iconOnHover);
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.buttonsOnHover);
      HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.onDoubleClick);
 +    for (auto v : {g_pGlobalState->config.barButtonTop, g_pGlobalState->config.barOverlayOpacity, g_pGlobalState->config.textGlowSize})
 +        HyprlandAPI::addConfigValueV2(PHANDLE, v);
@@ -534,5 +534,5 @@ index ae9c90b..a97ae1f 100644
 +        HyprlandAPI::addConfigValueV2(PHANDLE, v);
 +    HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.textGlowColor);
  
-     if (Config::mgr()->type() == Config::CONFIG_LEGACY)
-         HyprlandAPI::addConfigKeyword(PHANDLE, "plugin:hyprbars:hyprbars-button", onNewButton, Hyprlang::SHandlerOptions{});
+     HyprlandAPI::addLuaFunction(PHANDLE, "hyprbars", "add_button", ::newLuaButton);
+     HyprlandAPI::addLuaFunction(PHANDLE, "hyprbars", "set_title", ::setLuaTitle);

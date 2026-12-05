@@ -4,7 +4,7 @@
 # caption image, the glass overlay and the title glow) into
 # ~/.local/lib/hyprbars-vista/libvistabars.so, renamed "vistabars" (plugin
 # name, plugin:vistabars:* options, hl.plugin.vistabars, vistabars:* window
-# rules) so it never collides with Omarchy 4.5's own hyprbars build
+# rules) so it never collides with Omarchy's own hyprbars build
 # (omarchy-hyprland-titlebars). User-level: no sudo, nothing
 # outside ~/.local/lib/hyprbars-vista is written.
 #
@@ -13,19 +13,19 @@
 # the version stamp beside it matches the running Hyprland, and otherwise
 # falls back to the packaged /usr/lib/libhyprbars.so with plain buttons.
 #
-# Source: hyprwm/hyprland-plugins at the commit the AUR package
-# hyprland-plugin-hyprbars 0.56.2-3.1 pins, cloned to a temp dir from yay's
+# Source: hyprwm/hyprland-plugins at the commit its hyprpm.toml pins for
+# Hyprland 0.57.0-0.57.2 (2e03a09, pinned in ae9c6c5), cloned to a temp dir from yay's
 # cache when present (never modified), else from GitHub.
 #
 # Undo: rm -r ~/.local/lib/hyprbars-vista && hyprctl reload
 set -euo pipefail
 
-COMMIT=7644cecdb947060682891a0db2a0cdc5c0b9e704
+COMMIT=2e03a09a92ba8b0adcd2840a69d84ffc2174b886
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$HOME/.local/lib/hyprbars-vista
 CACHE=$HOME/.cache/yay/hyprland-plugins/hyprland-plugins
 
-# 1. The running Hyprland must be 0.56.x, and the installed headers must be
+# 1. The running Hyprland must be 0.57.x, and the installed headers must be
 #    that exact build, or the plugin refuses to load (API hash mismatch).
 run_tag=$(hyprctl version -j | jq -r .tag)
 run_commit=$(hyprctl version -j | jq -r .commit)
@@ -33,7 +33,7 @@ hdr_ver=$(pkg-config --modversion hyprland)
 hdr_commit=$(sed -n 's/^#define GIT_COMMIT_HASH *"\(.*\)"/\1/p' /usr/include/hyprland/src/version.h)
 echo "running Hyprland: $run_tag ($run_commit)"
 echo "headers:          v$hdr_ver ($hdr_commit)"
-[[ $run_tag == v0.56.* ]] || { echo "refusing: hyprbars at $COMMIT targets Hyprland 0.56.x" >&2; exit 1; }
+[[ $run_tag == v0.57.* ]] || { echo "refusing: hyprbars at $COMMIT targets Hyprland 0.57.x" >&2; exit 1; }
 [[ "v$hdr_ver" == "$run_tag" && "$hdr_commit" == "$run_commit" ]] ||
   { echo "refusing: headers do not match the running Hyprland (update, then re-login)" >&2; exit 1; }
 echo "version checks: ok"

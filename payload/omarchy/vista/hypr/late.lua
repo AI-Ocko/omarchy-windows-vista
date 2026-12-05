@@ -27,9 +27,10 @@ if name ~= "windows-vista" and name:sub(1, 14) ~= "windows-vista-" then
 	return
 end
 
--- Title bars are ours alone: Omarchy 4.5 loads its own hyprbars build
--- (omarchy-hyprland-titlebars) once a workspace floats
--- (default/hypr/workspace-modes.lua, which runs after this file). Refuse that
+-- Title bars are ours alone: Omarchy loads its own hyprbars build
+-- (omarchy-hyprland-titlebars) on every config load since 4.6 (once a
+-- workspace floated in 4.5; default/hypr/workspace-modes.lua, which runs after
+-- this file). Refuse that
 -- load while a Vista theme is on; without the plugin its titlebars() does
 -- nothing. The Lua state is rebuilt on every reload, so `vista-mode off` (which
 -- removes this file) gives stock its loader back, and Hyprland drops a plugin

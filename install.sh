@@ -145,8 +145,8 @@ hc=$(hyprctl version -j | jq -r .commit)
 hdr=$(pkg-config --modversion hyprland 2>/dev/null)
 hdr_commit=$(sed -n 's/^#define GIT_COMMIT_HASH *"\(.*\)"/\1/p' /usr/include/hyprland/src/version.h 2>/dev/null)
 BARS_LOG=$HOME/.local/state/omarchy/vista/hyprbars-build.log
-if [[ $hv != v0.56.* ]]; then
-  warn "Hyprland is $hv: the Vista caption patch targets 0.56.x, so windows get no Vista title bars."
+if [[ $hv != v0.57.* ]]; then
+  warn "Hyprland is $hv: the Vista caption patch targets 0.57.x, so windows get no Vista title bars."
 elif [[ "v$hdr" != "$hv" || $hdr_commit != "$hc" ]]; then
   warn "the Hyprland headers (v${hdr:-none}) are not the running Hyprland ($hv): log out and back in after the update, then re-run (the next login also rebuilds by itself)."
 else
