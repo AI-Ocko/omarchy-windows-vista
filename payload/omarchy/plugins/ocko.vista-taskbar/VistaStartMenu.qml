@@ -346,7 +346,7 @@ Scope {
       { kind: "place", label: "Recent Items", tile: ir(117), run: function() { sm.run("nautilus --new-window recent:///") } },
       { kind: "place", label: "Computer", tile: ir(109), run: function() { sm.run("nautilus --new-window /") } },
       { kind: "place", label: "Network", tile: ir(120), run: function() { sm.run("nautilus --new-window network:///") } },
-      { kind: "place", label: "Connect To", tile: ir(25), run: function() { sm.run("omarchy-launch-wifi") } },
+      { kind: "place", label: "Connect To", tile: ir(25), run: function() { sm.run("omarchy-shell shell toggle omarchy.network") } },  // the network panel (ocko.vista-network via clonedFrom), as SUPER+CTRL+N
       { kind: "psep" },
       // Control Panel = the Omarchy menu root in its Vista clone (ocko.vista-menu).
       { kind: "place", label: "Control Panel", tile: ir(27),
@@ -407,6 +407,7 @@ Scope {
   property var userMenu: []
   property var searchWhen: ({})
   property var searchChecked: ({})
+  property var searchDisabled: ({})       // 4.6 `disabled:` rows: dim in the menu, never search hits
   property var searchIndex: null         // menu + app rows, built on first query per open
 
   FileView {
@@ -425,7 +426,7 @@ Scope {
     onFileChanged: reload()
   }
 
-  // `when:` / `checked:` guards: one bash per open, as the menu does.
+  // `when:` / `checked:` / `disabled:` guards: one bash per open, as the menu does.
   function evaluateGuards() {
     if (guardProc.running) return
     var script = MenuModel.guardScript(MenuModel.mergeMenuSources(defaultMenu, userMenu).items)
@@ -443,6 +444,7 @@ Scope {
       var guards = MenuModel.parseGuardOutput(guardProc.collected)
       sm.searchWhen = guards.when
       sm.searchChecked = guards.checked
+      sm.searchDisabled = guards.disabled
       if (sm.searching) sm.setQuery(sm.query)
     }
   }
@@ -472,7 +474,7 @@ Scope {
       searchIndex = { items: merged.items, order: merged.itemOrder, apps: byApp }
     }
     var ix = searchIndex
-    var hits = MenuModel.searchRows(ix.items, ix.order, searchWhen, query).slice(0, 8)
+    var hits = MenuModel.searchRows(ix.items, ix.order, searchWhen, query, searchDisabled).slice(0, 8)
     var list = hits.map(function(entry) { return searchItem(entry, ix) })
     if (!list.length)
       list.push({ kind: "big", label: "No items match your search.", icon: VistaScheme.icon(23, 32), disabled: true })
@@ -486,7 +488,7 @@ Scope {
       return { kind: "big", label: entry.label, icon: iconUrl(entry.appIcon), run: function() { sm.launchEntry(app) } }
     }
     var where = MenuModel.parentPathFor(ix.items, entry.id)
-    var item = { kind: "big", label: MenuModel.labelFor(entry, searchChecked), sub: "In: " + (where || "Control Panel"),
+    var item = { kind: "big", label: MenuModel.labelFor(entry, searchChecked, searchDisabled), sub: "In: " + (where || "Control Panel"),
                  icon: VistaScheme.icon(MenuModel.vistaIconId(entry.id, entry.kind, entry.action), 32) }
     if (entry.kind === "menu" || entry.kind === "link") {
       // A submenu opens the Vista Control Panel there ("vista" keeps it from

@@ -1,10 +1,10 @@
 // ocko.vista-tray: omarchy.tray for the Vista notification area (Windows Vista theme
-// only; see omarchy/vista/bin/vista-mode). Copied from
-// /usr/share/omarchy/shell/plugins/bar/widgets/Tray.qml, Omarchy 4.5.0,
-// sha256 bb0a6d360d885df58ac8ab44ff1a3668a3d913c36257a15e6282c4720dba8d2f.
-// Every change is a line marked "Vista:" or one of the two pop-ups, each
-// replaced whole under an "Vista:" comment: Customize Notifications and the
-// cascading app menu. Re-diff against a newer Omarchy:
+// only; see omarchy/vista/bin/vista-mode). Lines 10-end are
+// /usr/share/omarchy/shell/plugins/bar/widgets/Tray.qml (omarchy.tray 4.6.0, sha256
+// e6c6e4f4797fd18bb5fd7cc1717a7bb59a28e2ad85191b67c59c2bcde4bb0b6a, 1007 lines) except
+// lines marked "Vista:" and the two pop-ups, each replaced whole under a "Vista:"
+// comment: Customize Notifications (stock managePopup) and the cascading app menu
+// (stock trayMenuPopup). Re-diff against a newer Omarchy:
 // diff <(tail -n +10 Tray.qml) /usr/share/omarchy/shell/plugins/bar/widgets/Tray.qml
 
 import Quickshell
@@ -62,9 +62,11 @@ BarWidget {
   readonly property bool holdOpen: trayMenuOpen || managePopupOpen || barDragging || (!!bar && bar.traySectionPopoutOpen === true)
   // The mark under the bar sits under the icon whose menu is open.
   readonly property Item openPanelIndicatorItem: trayMenuOpen ? activeTrayAnchor : null
-  // Match Waybar's group/tray-expander drawer transition-duration.
-  readonly property int animationDuration: 600
-  property real revealProgress: expanded || holdOpen ? 1 : 0
+  // Expand briskly on hover and collapse slightly faster so the drawer stays crisp.
+  readonly property int expandDuration: 200
+  readonly property int collapseDuration: 135
+  readonly property bool drawerOpen: expanded || holdOpen
+  property real revealProgress: 0
   readonly property real revealExtent: drawerExtent * revealProgress
   // The pinned icons sit against the tray's fixed edge with the chevron past
   // them. Opening, the drawer grows the tray between the two and pushes the
@@ -157,7 +159,17 @@ BarWidget {
   }
 
   function openTrayMenu(item, anchorItem, mouse) {
-    if (!item || !item.menu) {
+    if (!item) return
+
+    // Apps that draw their own context menu (Windows apps under Wine) publish
+    // no D-Bus menu, and Quickshell can only show D-Bus menus. Ask the app
+    // for its menu instead.
+    if (!item.hasMenu) {
+      Util.execArgv(["omarchy-tray-context-menu", item.id])
+      return
+    }
+
+    if (!item.menu) {
       var point = anchorItem.QsWindow.contentItem.mapFromItem(anchorItem, mouse.x, mouse.y)
       item.display(anchorItem.QsWindow.window, point.x, point.y)
       return
@@ -257,8 +269,27 @@ BarWidget {
   implicitWidth: root.vertical ? root.barSize : trayContent.implicitWidth
   implicitHeight: root.vertical ? trayContent.implicitHeight : root.barSize
 
-  Behavior on revealProgress {
-    NumberAnimation { duration: Style.duration(root.animationDuration); easing.type: Easing.OutCubic }
+  Component.onCompleted: revealProgress = drawerOpen ? 1 : 0
+
+  onDrawerOpenChanged: {
+    revealAnimation.stop()
+    var target = drawerOpen ? 1 : 0
+    var duration = Style.duration(drawerOpen ? expandDuration : collapseDuration)
+    if (duration <= 0) {
+      revealProgress = target
+      return
+    }
+    revealAnimation.to = target
+    revealAnimation.duration = duration
+    revealAnimation.start()
+  }
+
+  NumberAnimation {
+    id: revealAnimation
+    target: root
+    property: "revealProgress"
+    easing.type: Easing.Bezier
+    easing.bezierCurve: Style.easeOut
   }
 
   // The section from `start`, `length` long along the bar, as far as the
@@ -309,7 +340,7 @@ BarWidget {
           x: root.fixedAtStart ? root.revealExtent : 0
           text: root.fixedAtStart ? "\uf054" : "\uf053"
           onPressed: function(button) {
-            if (button === Qt.RightButton) root.managePopupOpen = !root.managePopupOpen
+            if (button === Qt.RightButton) root.managePopupOpen = !root.managePopupOpen  // Vista: right only; the taskbar latches the drawer on left press
           }
         }
 
@@ -400,7 +431,7 @@ BarWidget {
           text: root.fixedAtStart ? "\uf054" : "\uf053"
           textRotation: 90
           onPressed: function(button) {
-            if (button === Qt.RightButton) root.managePopupOpen = !root.managePopupOpen
+            if (button === Qt.RightButton) root.managePopupOpen = !root.managePopupOpen  // Vista: right only; the taskbar latches the drawer on left press
           }
         }
 
@@ -627,7 +658,7 @@ BarWidget {
     }
   }
 
-  // A level's rows, minus the two root rows stock's delegate hides: the
+  // Vista: a level's rows, minus the two root rows stock's delegate hides: the
   // app's own title entry and a leading separator.
   function vistaRows(level) {
     var model = level === 0 ? trayMenuOpener.children
@@ -863,6 +894,11 @@ BarWidget {
         } else {
           trayItemRoot.modelData.activate()
         }
+      }
+      // A double-click's second click lands here, not in onClicked.
+      onDoubleClicked: function(mouse) {
+        if (mouse.button === Qt.LeftButton && TrayModel.activatesOnDoubleClick(trayItemRoot.modelData))
+          trayItemRoot.modelData.activate()
       }
       onWheel: function(wheel) {
         trayItemRoot.modelData.scroll(wheel.angleDelta.y, false)
