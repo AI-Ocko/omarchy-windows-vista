@@ -1,8 +1,8 @@
-// ocko.vista-notifications: omarchy.notifications 4.5.0 Toast.qml drawn as a
-// Windows Vista balloon tip. The interface (inputs, targetHeight, signals),
-// the lifetime timer, the buttons (DeedButton), redaction and the body's
-// StyledText from Markup are stock 4.5.0; only the marked "Vista:" blocks
-// change the look:
+// ocko.vista-notifications: omarchy.notifications 4.6.0 Toast.qml drawn as a
+// Windows Vista balloon tip. The interface (inputs, targetHeight, the 4.6
+// width model, signals), the lifetime timer, the buttons (DeedButton),
+// redaction and the body's StyledText from Markup are stock 4.6.0; only the
+// marked "Vista:" blocks and lines change the look:
 //   * the plate is a VistaBalloon (white to #E4E5F0, grey edge); the front
 //     card of the newest deck (lowest on screen) gets the tail, which hangs
 //     below the card into the strip Service.qml keeps above the taskbar, so
@@ -12,9 +12,14 @@
 //     black body text, blue links;
 //   * the balloon close button (Tooltip.Close art, 3 frames) always shown,
 //     hot-tracked from the deck's hover input (card.pointerOver);
-//   * no Nerd glyphs or letter tiles (Vista has none; the icon stands in);
-//     only the sender's own picture is drawn beside the text.
-// Hover is an input (the deck owns it), as stock.
+//   * no Nerd glyphs, letter tiles or app icons (Vista has none; the system
+//     icon stands in); only the sender's own picture is drawn beside the text;
+//   * one-line cards still hug their text (4.6 dynamicWidth), measured with
+//     the system icon and the always-reserved close button.
+// Lines 24-701 are /usr/share/omarchy/shell/plugins/notifications/Toast.qml
+// (4.6.0, sha256 5b1c66ad4aaeb7fafcc5291d4742056f5164488d3cbc09845adf1149f4b44b84,
+// lines 1-649). Re-diff: diff <(sed -n 24,701p Toast.qml) <stock>
+// (only the marked "Vista:" blocks and lines differ).
 
 // One notification card. Layout.js decides where it goes and the scene animates
 // it there; the card owns only what happens inside its own edges.
@@ -44,7 +49,9 @@ Item {
   property bool hovered: false
   property bool selected: false              // the keyboard's card
   property double now: Date.now()
-  property real cardWidth: Style.space(380)
+  property real baseWidth: Style.space(380)
+  property real minWidth: Style.space(160)
+  property real maxWidth: Style.space(560)
   property var actions: []                   // what the sender put on the wire
 
   // The pointer in the deck's coordinates: the deck owns hover, so cards and
@@ -112,6 +119,7 @@ Item {
   readonly property color accentColor: critical ? Commons.Color.urgent
                                                : (row.urgency === 0 ? dimColor : Commons.Color.notifications.countdown)
   readonly property bool hasBody: String(row.body || "").length > 0
+  readonly property string ageText: ago()
   readonly property bool redacted: Store.redacted(row)
   // Omarchy's own toasts and bare notify-send calls name no source worth a
   // letter, and a summary that opens with its own glyph already has its mark.
@@ -208,7 +216,27 @@ Item {
     }
   }
 
-  width: cardWidth
+  // Single-line toasts without action buttons hug their text (within
+  // [minWidth, maxWidth]); body and button cards keep the standard column.
+  // At rest, single-line toasts omit the right-side stamp/close slot so left
+  // and right padding stay even, expanding smoothly on hover for the close mark.
+  readonly property bool dynamicWidth: !hasBody && allDeeds.length === 0
+  readonly property bool rightSideReserved: true            // Vista: the close button is always shown
+  readonly property real naturalWidth: Math.ceil(
+    plate.contentLeftInset + plate.contentRightInset
+    + Style.space(12) * 2
+    + (thumb.visible ? thumb.width + layout.spacing : 0)
+    + vistaIcon.width + Style.space(6)                       // Vista: the system icon before the title
+    + titleProbe.implicitWidth + 1
+    + (titleMarks.visible ? titleMarks.width + Style.space(7) : 0)
+    + (rightSideReserved ? rightSide.width + Style.space(8) : 0)
+  )
+  readonly property real targetWidth: dynamicWidth
+      ? Math.min(maxWidth, Math.max(minWidth, naturalWidth))
+      : baseWidth
+  property real drawnWidth: targetWidth
+
+  width: drawnWidth > 0 ? drawnWidth : targetWidth
   height: body.height
 
   LayoutMirroring.enabled: Commons.I18n.rightToLeft
@@ -253,15 +281,13 @@ Item {
   // card is at opacity 0 and costs no drawing; `enabled` refuses the pointer.
   enabled: !place.hidden && !place.leaving
 
-  // BorderSurface keeps gradients and per-side border widths; content below is
-  // inset by those exact widths.
   // ==================================================== Vista: the balloon
   // In place of the BorderSurface: a VistaBalloon over the card, its tail (on
   // the lowest card) hanging below the card's own height. It exposes the
   // insets the stock layout reads off the plate: a 1 px edge all round.
   VistaBalloon {
     id: plate
-    readonly property real borderTop: Math.max(1, Style.space(1))
+    readonly property real borderTop: Math.max(1, Style.space(1))   // Vista: plate insets
     readonly property real borderBottom: borderTop
     readonly property real borderLeft: borderTop
     readonly property real borderRight: borderTop
@@ -280,11 +306,11 @@ Item {
   // The keyboard's card is tinted with Vista's selection blue, buttons and
   // all, inside the balloon's edge (not over the tail).
   Rectangle {
-    anchors.fill: body
+    anchors.fill: body                                       // Vista: not over the tail
     anchors { leftMargin: plate.borderLeft; rightMargin: plate.borderRight
               topMargin: plate.borderTop; bottomMargin: plate.borderBottom }
     visible: card.selected
-    radius: plate.radius
+    radius: plate.radius                                     // Vista
     color: Qt.rgba(0.2, 0.6, 1.0, 0.15)
   }
   // ==================================================== end Vista
@@ -293,14 +319,18 @@ Item {
     id: body
     width: parent.width
     height: card.drawnHeight
+    clip: true
 
     Row {
       id: layout
       // Top-anchored: centred content would slide up as the card grows.
-      anchors { left: parent.left; right: parent.right; top: parent.top
+      // Always measure at targetWidth so cards collapsed behind a wider or
+      // narrower front card keep a stable wrapped height across deck motion.
+      anchors { left: parent.left; top: parent.top
                 leftMargin: plate.contentLeftInset + Style.space(12)
-                rightMargin: plate.contentRightInset + Style.space(12)
                 topMargin: plate.contentTopInset + card.contentPaddingY }
+      width: Math.max(1, card.targetWidth
+             - plate.contentLeftInset - plate.contentRightInset - Style.space(12) * 2)
       spacing: thumb.compact ? Style.space(8) : Style.space(12)
 
       // The sender's image, else the icon resolved for its source, else the
@@ -322,7 +352,20 @@ Item {
 
         function entryIcon(icon) {
           var value = String(icon || "")
-          return value.charAt(0) === "/" ? Util.fileUrl(value) : value ? Quickshell.iconPath(value, true) : ""
+          if (value.charAt(0) === "/") return Util.fileUrl(value)
+          if (!value) return ""
+          var library = card.scene && card.scene.shell ? card.scene.shell.appLibrary : null
+          var indexed = library && library.iconIndex && Object.prototype.hasOwnProperty.call(library.iconIndex, value)
+            ? library.iconIndex[value] : ""
+          // User icon sets (Papercraft/Arcade) override Qt's cached themed lookup
+          // and carry ?theme= so they redraw live on theme switches.
+          if (indexed && library.userIconsPath && indexed.indexOf(library.userIconsPath) === 0)
+            return library.iconSource(value)
+          var themed = Quickshell.iconPath(value, true)
+          if (themed) return themed
+          // Qt can keep missing an installed icon; the app library's index
+          // refreshes on app changes and keeps these icons available live.
+          return indexed ? library.iconSource(value) : ""
         }
 
         // Only what the sender handed over and what is installed for its source:
@@ -446,13 +489,13 @@ Item {
           Text {
             textFormat: Text.PlainText
             id: title
-            anchors.left: vistaIcon.right
+            anchors.left: vistaIcon.right                    // Vista
             anchors.leftMargin: Style.space(6)
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(1, parent.width - rightSide.width
-                   - vistaIcon.width - Style.space(6)
-                   - (titleMarks.visible ? titleMarks.width + Style.space(7) : 0)
-                   - Style.space(8))
+            width: Math.max(1, parent.width
+                   - vistaIcon.width - Style.space(6)    // Vista
+                   - (card.rightSideReserved ? rightSide.width + Style.space(8) : 0)
+                   - (titleMarks.visible ? titleMarks.width + Style.space(7) : 0))
             text: card.redacted ? I18n.t("notifications.redactedSummary") : String(card.row.summary || "")
             color: card.vistaTitleColor
             font.family: "Segoe UI"
@@ -461,6 +504,18 @@ Item {
             wrapMode: Text.Wrap
             maximumLineCount: card.bodyOpen ? 8 : 3
             elide: Text.ElideRight
+          }
+
+          // Unwrapped measure of the headline so a single-line card can size
+          // itself to its words without feeding back into title.width. Text
+          // (not TextMetrics) shapes fallback glyphs like Nerd Font arrows at
+          // their real advance.
+          Text {
+            id: titleProbe
+            visible: false
+            textFormat: Text.PlainText
+            text: title.text
+            font: title.font
           }
 
           Row {
@@ -502,7 +557,7 @@ Item {
               textFormat: Text.PlainText
               id: stamp
               anchors.verticalCenter: parent.verticalCenter
-              text: card.ago()
+              text: card.ageText
               visible: text !== ""
               color: card.dimColor
               font.family: "Segoe UI"
@@ -510,7 +565,7 @@ Item {
             }
 
             Item {
-              id: shut
+              id: shut                                         // Vista: balloon close button
               anchors.verticalCenter: parent.verticalCenter
               width: Style.space(17)
               height: Style.space(16)
@@ -523,7 +578,7 @@ Item {
               }
 
               MouseArea {
-                id: shutArea
+                id: shutArea                                   // Vista
                 anchors.fill: parent
                 anchors.margins: -Style.space(3)
                 cursorShape: Qt.PointingHandCursor

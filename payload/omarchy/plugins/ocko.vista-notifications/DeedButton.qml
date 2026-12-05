@@ -1,7 +1,10 @@
-// ocko.vista-notifications: omarchy.notifications 4.5.0 DeedButton.qml with
+// ocko.vista-notifications: omarchy.notifications 4.6.0 DeedButton.qml with
 // Vista balloon colours in the marked "Vista:" lines (the Vista themes'
 // foreground is light grey, unreadable on the white balloon). Behaviour,
-// hit-testing (toast.pointerOver) and layout are stock.
+// hit-testing (toast.pointerOver) and layout are stock. Lines 9-97 are
+// /usr/share/omarchy/shell/plugins/notifications/DeedButton.qml (4.6.0, sha256
+// fea9d71bcb6cc6bb474a570a83cbf9f1017f552072b4f9cc074091640816b10a, lines 1-88).
+// Re-diff: diff <(sed -n 9,97p DeedButton.qml) <stock> (only "Vista:" lines).
 
 // One thing a notification can do: a segment of the card's button bar, its
 // name centred, filled on hover. It draws its own hairlines, above and on its
