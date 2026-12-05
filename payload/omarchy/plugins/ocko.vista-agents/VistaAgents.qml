@@ -4,27 +4,28 @@ import qs.Commons
 import qs.Commons as Commons
 import "../../vista/qml"
 
-// The agents dashboard as a Vista property sheet, over the stock 4.5 agents
+// The agents dashboard as a Vista property sheet, over the stock 4.6 agents
 // panel's model. `host` is the panel (ocko.vista-agents Panel.qml); `usage` is
 // its Main.
 //
-// One tab per subscription (host.providers), then a Summary tab. Adding or
-// re-signing a subscription (host.addStage), or a machine with nothing set up
-// yet (host.blankSlate), turns the sheet into a single "Add" page.
+// One tab per line (host.providers: an agent, each account of an agent with
+// several, a local model), then a Summary tab. Adding or re-signing
+// (host.addStage), or a machine with nothing set up yet (host.blankSlate),
+// turns the sheet into a single "Add" page.
 //
 // host reads:  providers, providerIndex, provider, limits, models, balance,
-//   addStage, addProviders, addChecks, addStatus, addCode, addUrl,
+//   addStage, vistaChoices, addChecks, addStatus, addCode, addUrl,
 //   addNeedsPaste, addResult, addHeading, addButtonShown, blankSlate,
-//   picking, summaryPhrases, starterPrompts, renaming (written)
+//   picking, summaryPhrases, starterPrompts, starterAgentReady, nowMs,
+//   renaming and pasteFieldItem (written)
 // host calls: selectProvider, refreshNow, launchAgent, close, heroMeta,
-//   resetMsFor, formatDuration, formatMoney, balanceAlarming,
-//   balanceDetailText, dayLabel, dayTooltip, weekPeak, todayDate,
-//   modelTooltip, footerText, iconCandidatesForProvider, windowDisplayTitle,
-//   scopedAllowanceText, resetCreditsText, providerAccounts, accountDetail,
-//   needsSignIn, usageNote, statusDisplayText, helpDisplayText, signInAgain,
-//   useAccount, renameAccount, autoSwitchFor, switchThreshold, setSwitchMode,
-//   displayWindows, addAccount, cancelAdd, chooseAddProvider, startAdd,
-//   submitPaste, reopenSignIn, startPrompt, focusKeys
+//   lineName, resetMsFor, formatDuration, formatMoney, balanceAlarming,
+//   dayLabel, dayTooltip, weekPeak, todayDate, modelTooltip, footerText,
+//   iconCandidatesForProvider, windowDisplayTitle, scopedAllowanceText,
+//   resetCreditsText, needsSignIn, usageNote, statusDisplayText,
+//   helpDisplayText, signInAgain, useAccount, renameAccount, addAccount,
+//   cancelAdd, chooseAddProvider, startAdd, submitPaste, reopenSignIn,
+//   startPrompt, focusKeys
 // usage calls: formatTokenCount
 Item {
   id: view
@@ -40,13 +41,13 @@ Item {
   property bool onSummary: false
   readonly property bool showSummary: !adding && (onSummary || host.providers.length === 0)
   readonly property var p: adding || showSummary ? null : host.provider
-  readonly property var accounts: p ? host.providerAccounts(p) : []
-  readonly property bool multi: accounts.length > 1
+  // 4.6 splits an agent with several accounts into a line (a tab) each.
+  readonly property var account: p && p.account ? p.account : null
 
-  // An inline edit has the keyboard; the panel's key catcher stands aside.
-  property string renameKey: ""
-  readonly property bool editing: renameKey !== "" || addNameField.input.activeFocus || pasteField.input.activeFocus
-  onRenameKeyChanged: host.renaming = renameKey !== ""
+  // An inline field has the keyboard; the panel's key catcher stands aside.
+  property bool renamingAccount: false
+  readonly property bool fieldFocused: renamingAccount || addNameField.input.activeFocus || pasteField.input.activeFocus
+  onRenamingAccountChanged: host.renaming = renamingAccount
 
   readonly property var days: p ? (p.recentDays || []) : []
   readonly property real dayPeak: Math.max(1, host.weekPeak(p))
@@ -84,7 +85,7 @@ Item {
     selectTab(((cur + dx) % n + n) % n)
   }
 
-  // "Last updated ..." under numbers kept past a failed check (4.5's tooltip).
+  // "Last updated ..." under numbers kept past a failed check (stock's tooltip).
   function staleText(stale, fetchedAt) {
     if (!stale) return ""
     var now = host.nowMs
@@ -117,7 +118,7 @@ Item {
   function finishRename(account, text, save) {
     var value = String(text || "").trim()
     var label = String(account.label || account.id || "")
-    renameKey = ""
+    renamingAccount = false
     host.focusKeys()
     if (save && value !== "" && value !== label) host.renameAccount(view.p, account, value)
   }
@@ -190,7 +191,7 @@ Item {
     }
   }
 
-  // One limit window as a Meter (4.5's CompactLimit, spelled out).
+  // One limit window as a Meter (stock's CompactLimit, spelled out).
   component LimitMeter: Meter {
     property var window: null
     property bool stale: false
@@ -286,7 +287,7 @@ Item {
     buttons: ["close"]
     onCloseClicked: view.host.close()
     titles: view.adding ? [view.host.addHeading]
-      : view.host.providers.map(function(q) { return q.providerName }).concat(["Summary"])
+      : view.host.providers.map(function(q) { return view.host.lineName(q) }).concat(["Summary"])
     tab: view.adding ? 0 : view.showSummary ? view.host.providers.length : view.host.providerIndex
     onTabClicked: function(i) { if (!view.adding) view.selectTab(i) }
     pageWidth: view.du(252)
@@ -321,7 +322,8 @@ Item {
 
           // =========================== a subscription ===========================
 
-          // ---- the subscription: mark, tool, plan ----
+          // ---- the line: mark, tool, account (click to rename), plan; and
+          // for one of several accounts, Active or Use ----
           Item {
             visible: !!view.p
             width: col.width
@@ -330,14 +332,64 @@ Item {
             Column {
               id: heroText
               x: heroMark.width + view.du(10)
-              width: parent.width - x
+              width: parent.width - x - (view.account ? useButton.width + view.s(8) : 0)
               anchors.verticalCenter: parent.verticalCenter
-              VistaLabel {
+              Item {
                 width: parent.width
-                text: view.p ? view.p.providerName : ""
-                textFormat: Text.PlainText
-                font.bold: true
-                elide: Text.ElideRight
+                height: Math.max(heroName.implicitHeight, view.renamingAccount ? nameField.height : 0)
+                VistaLabel {
+                  id: heroName
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: Math.min(implicitWidth, parent.width)
+                  text: view.p ? view.p.providerName : ""
+                  textFormat: Text.PlainText
+                  font.bold: true
+                  elide: Text.ElideRight
+                }
+                VistaLabel {
+                  id: accountLabel
+                  visible: !!view.account && !view.renamingAccount
+                  x: heroName.width + view.s(6)
+                  width: Math.min(implicitWidth, parent.width - x)
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: view.account ? String(view.account.label || view.account.id || "") : ""
+                  textFormat: Text.PlainText
+                  font.bold: true
+                  font.underline: accountMouse.containsMouse
+                  elide: Text.ElideRight
+                  MouseArea {
+                    id: accountMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.IBeamCursor
+                    onClicked: view.renamingAccount = true
+                    onContainsMouseChanged: containsMouse && view.account && String(view.account.email || "") !== ""
+                      ? view.showTip(accountLabel, String(view.account.email)) : view.hideTip(accountLabel)
+                  }
+                }
+                VistaTextField {
+                  id: nameField
+                  visible: view.renamingAccount
+                  x: heroName.width + view.s(6)
+                  width: Math.max(view.s(60), parent.width - x)
+                  anchors.verticalCenter: parent.verticalCenter
+                  onVisibleChanged: if (visible && view.account) {
+                    text = String(view.account.label || view.account.id || "")
+                    input.forceActiveFocus()
+                    input.selectAll()
+                  }
+                  Connections {
+                    target: nameField.input
+                    function onAccepted() { view.finishRename(view.account, nameField.text, true) }
+                    function onActiveFocusChanged() {
+                      if (!nameField.input.activeFocus && view.renamingAccount) view.finishRename(view.account, "", false)
+                    }
+                  }
+                  Keys.onEscapePressed: function(event) {
+                    view.finishRename(view.account, "", false)
+                    event.accepted = true
+                  }
+                }
               }
               VistaLabel {
                 width: parent.width
@@ -346,21 +398,37 @@ Item {
                 elide: Text.ElideRight
               }
             }
+            VistaLabel {
+              visible: !!view.account && view.account.active === true
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              text: "Active"
+              textFormat: Text.PlainText
+              font.bold: true
+            }
+            VistaButton {
+              id: useButton
+              visible: !!view.account && view.account.active !== true
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              text: "Use"
+              onClicked: view.host.useAccount(view.p, view.account)
+            }
           }
           VistaEtched { visible: !!view.p; width: col.width }
 
-          // ---- a lapsed sign-in (single account), with the way to fix it ----
+          // ---- a lapsed sign-in, with the way to fix it ----
           WarningLine {
             width: col.width
-            text: view.p && !view.multi && view.host.needsSignIn(view.p) ? view.troubleText(view.p) : ""
+            text: view.p && view.host.needsSignIn(view.p) ? view.troubleText(view.p) : ""
             buttonText: "Sign In..."
-            onButtonClicked: view.host.signInAgain(view.p, null)
+            onButtonClicked: view.host.signInAgain(view.p, view.account)
           }
 
           // ---- any other reason the numbers are not current ----
           WarningLine {
             width: col.width
-            text: view.p && !view.multi ? view.host.usageNote(view.p) : ""
+            text: view.p ? view.host.usageNote(view.p) : ""
           }
 
           // ---- balance ----
@@ -378,14 +446,13 @@ Item {
                 valueText: view.balance ? view.host.formatMoney(view.balance.remaining, view.balance.currency) : ""
                 alarming: view.host.balanceAlarming(view.balance)
                 value: view.balanceRatio
-                note: view.host.balanceDetailText(view.balance)
               }
             }
           }
 
-          // ---- limits (single account) ----
+          // ---- limits ----
           VistaGroupBox {
-            visible: !!view.p && !view.multi && (view.host.limits.length > 0 || resetCredits.text !== "")
+            visible: !!view.p && (view.host.limits.length > 0 || resetCredits.text !== "")
             width: col.width
             height: view.boxHeight(limitsCol)
             caption: "Limits"
@@ -394,7 +461,7 @@ Item {
               width: parent.width
               spacing: view.dv(6)
               Repeater {
-                model: view.p && !view.multi ? view.host.limits : []
+                model: view.p ? view.host.limits : []
                 LimitMeter {
                   required property var modelData
                   width: limitsCol.width
@@ -411,140 +478,6 @@ Item {
                 text: view.p ? view.host.resetCreditsText(view.p.resetCredits) : ""
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
-              }
-            }
-          }
-
-          // ---- accounts (several): who new sessions use, and each one's limits ----
-          VistaGroupBox {
-            visible: view.multi
-            width: col.width
-            height: view.boxHeight(accountsCol)
-            caption: "Accounts"
-            Column {
-              id: accountsCol
-              width: parent.width
-              spacing: view.dv(6)
-
-              VistaCheckBox {
-                text: "Switch accounts automatically at " + view.host.switchThreshold(view.p) + "%"
-                checked: view.host.autoSwitchFor(view.p)
-                onToggled: view.host.setSwitchMode(view.p, view.host.autoSwitchFor(view.p) ? "manual" : "auto")
-              }
-
-              Repeater {
-                model: view.multi ? view.accounts : []
-
-                Column {
-                  id: acct
-                  required property var modelData
-                  required property int index
-                  readonly property string key: String(modelData.id)
-                  readonly property string label: String(modelData.label || modelData.id || "")
-                  readonly property bool isActive: modelData.active === true
-                  width: accountsCol.width
-                  spacing: view.dv(3)
-
-                  VistaEtched { visible: acct.index > 0; width: acct.width }
-
-                  // Name (click to rename), plan and caveats; Active or Use.
-                  Item {
-                    width: acct.width
-                    height: Math.max(view.s(23), nameText.implicitHeight)
-                    VistaLabel {
-                      id: nameText
-                      visible: view.renameKey !== acct.key
-                      width: Math.min(implicitWidth, parent.width * 0.45)
-                      anchors.verticalCenter: parent.verticalCenter
-                      text: acct.label
-                      textFormat: Text.PlainText
-                      font.bold: acct.isActive
-                      font.underline: nameMouse.containsMouse
-                      elide: Text.ElideRight
-                      MouseArea {
-                        id: nameMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.IBeamCursor
-                        onClicked: view.renameKey = acct.key
-                        onContainsMouseChanged: containsMouse && String(acct.modelData.email || "") !== ""
-                          ? view.showTip(nameText, String(acct.modelData.email)) : view.hideTip(nameText)
-                      }
-                    }
-                    VistaTextField {
-                      id: nameField
-                      visible: view.renameKey === acct.key
-                      width: parent.width * 0.6
-                      anchors.verticalCenter: parent.verticalCenter
-                      onVisibleChanged: if (visible) {
-                        text = acct.label
-                        input.forceActiveFocus()
-                        input.selectAll()
-                      }
-                      Connections {
-                        target: nameField.input
-                        function onAccepted() { view.finishRename(acct.modelData, nameField.text, true) }
-                        function onActiveFocusChanged() {
-                          if (!nameField.input.activeFocus && view.renameKey === acct.key) view.finishRename(acct.modelData, "", false)
-                        }
-                      }
-                      Keys.onEscapePressed: function(event) {
-                        view.finishRename(acct.modelData, "", false)
-                        event.accepted = true
-                      }
-                    }
-                    VistaLabel {
-                      visible: nameText.visible && text !== ""
-                      anchors.left: nameText.right
-                      anchors.leftMargin: view.s(6)
-                      anchors.right: acctAction.left
-                      anchors.rightMargin: view.s(6)
-                      anchors.verticalCenter: parent.verticalCenter
-                      text: view.host.accountDetail(acct.modelData)
-                      textFormat: Text.PlainText
-                      color: VistaScheme.sc.gray
-                      elide: Text.ElideRight
-                    }
-                    VistaLabel {
-                      id: acctAction
-                      visible: acct.isActive
-                      anchors.right: parent.right
-                      anchors.verticalCenter: parent.verticalCenter
-                      text: "Active"
-                      textFormat: Text.PlainText
-                      font.bold: true
-                    }
-                    VistaButton {
-                      visible: !acct.isActive
-                      anchors.right: parent.right
-                      anchors.verticalCenter: parent.verticalCenter
-                      text: "Use"
-                      onClicked: view.host.useAccount(view.p, acct.modelData)
-                    }
-                  }
-
-                  WarningLine {
-                    width: acct.width
-                    text: view.host.needsSignIn(acct.modelData) ? view.troubleText(acct.modelData) : ""
-                    buttonText: "Sign In..."
-                    onButtonClicked: view.host.signInAgain(view.p, acct.modelData)
-                  }
-                  WarningLine {
-                    width: acct.width
-                    text: view.host.usageNote(acct.modelData)
-                  }
-
-                  Repeater {
-                    model: view.host.displayWindows({ limits: acct.modelData.limits || [] })
-                    LimitMeter {
-                      required property var modelData
-                      width: acct.width
-                      window: modelData
-                      stale: acct.modelData.stale === true
-                      fetchedAt: Number(acct.modelData.fetchedAt || 0)
-                    }
-                  }
-                }
               }
             }
           }
@@ -637,7 +570,7 @@ Item {
           }
 
           // =========================== Summary tab ===========================
-          // 4.5's rotating hero line, every phrase at once.
+          // Stock's rotating hero line, every phrase at once.
           VistaGroupBox {
             visible: view.showSummary
             width: col.width
@@ -666,9 +599,10 @@ Item {
             }
           }
 
-          // 4.5's starter prompts, handed to the default agent.
+          // Stock's starter prompts, handed to the default agent once something
+          // can take them (4.6's starterShown).
           VistaGroupBox {
-            visible: view.showSummary
+            visible: view.showSummary && view.host.starterAgentReady
             width: col.width
             height: view.boxHeight(makeCol)
             caption: "Make something"
@@ -685,11 +619,11 @@ Item {
               Row {
                 spacing: view.s(6)
                 Repeater {
-                  model: view.showSummary ? view.host.starterPrompts : []
+                  model: view.showSummary && view.host.starterAgentReady ? view.host.starterPrompts : []
                   VistaButton {
                     required property var modelData
                     text: String(modelData.label)
-                    onClicked: view.host.startPrompt(modelData.prompt)
+                    onClicked: view.host.startPrompt(modelData.kind)
                   }
                 }
               }
@@ -697,30 +631,26 @@ Item {
           }
 
           // =========================== Add page ===========================
-          // 4.5's AddView: pick, name, sign in, done.
-          VistaLabel {
-            visible: view.adding && view.host.blankSlate && view.host.picking
-            width: col.width
-            text: Commons.I18n.t("agents.signInIntro")
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-          }
-
+          // Stock's AddView: pick (or a More list), name, sign in, done.
           VistaGroupBox {
-            visible: view.adding && view.host.picking
+            visible: view.adding && view.host.vistaChoices.length > 0
             width: col.width
             height: view.boxHeight(pickCol)
-            caption: "Choose a subscription"
+            caption: view.host.addStage === "more" ? Commons.I18n.t("agents.more") : "Choose a subscription or provider"
             Column {
               id: pickCol
               width: parent.width
               spacing: view.dv(4)
               Repeater {
-                model: view.adding && view.host.picking ? view.host.addProviders : []
+                model: view.adding ? view.host.vistaChoices : []
                 Item {
                   id: choice
                   required property var modelData
-                  readonly property string state: view.host.addChecks[modelData.providerId] || ""
+                  // 4.6's AddChoice: the More tiles, terminal logins and
+                  // agents signing in as another are always available.
+                  readonly property string state: view.host.addChecks[modelData.signsInAs || modelData.providerId] || ""
+                  readonly property bool available: !!modelData.more || !!modelData.terminalLogin || !!modelData.opencode
+                    || state === "first" || state === "additional"
                   width: pickCol.width
                   height: view.s(32)
                   Mark { id: choiceMark; provider: choice.modelData }
@@ -734,8 +664,8 @@ Item {
                   VistaButton {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    enabled: choice.state === "first" || choice.state === "additional"
-                    text: choice.state === "additional" ? "Add..." : "Sign In..."
+                    enabled: choice.available
+                    text: choice.modelData.more ? "More..." : choice.state === "additional" ? "Add..." : "Sign In..."
                     onClicked: view.host.chooseAddProvider(choice.modelData.providerId)
                   }
                 }
@@ -818,6 +748,8 @@ Item {
                   function onAccepted() { view.host.submitPaste(pasteField.text); pasteField.text = "" }
                 }
                 Keys.onEscapePressed: function(event) { view.host.cancelAdd(); event.accepted = true }
+                // 4.6: the panel gives this field the keys when it opens.
+                Component.onCompleted: view.host.pasteFieldItem = pasteField.input
               }
               VistaButton {
                 text: "Submit"

@@ -8,6 +8,12 @@ modified copies of stock Omarchy plugins (named in their `manifest.json` as
 `omarchy.clonedFrom`). Omarchy is MIT-licensed, Copyright (c) David
 Heinemeier Hansson.
 
+Two stock files are carried unmodified under the same licence:
+`ocko.vista-agents/vendor/elsewhen/Model.js` is Omarchy 4.6.0's
+`shell/plugins/panels/elsewhen/Model.js` (the agents panel imports it by a
+relative path a clone cannot reach), and `ocko.vista-agents/assets/` is
+Omarchy 4.6.0's `shell/plugins/agents/assets/` (the provider marks).
+
 ## hyprland-plugins (BSD-3-Clause)
 
 `payload/omarchy/vista/hyprbars/vista-captions.patch` modifies hyprbars from
